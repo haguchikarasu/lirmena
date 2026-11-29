@@ -48,8 +48,6 @@ a { color: inherit; text-decoration: none; }
 #idx-hero-art {
   position: relative;
   overflow: hidden;
-  /* 横の払う操作は index.ts が受け、縦のスクロールはブラウザに任せる */
-  touch-action: pan-y;
 }
 /* ヒーローの地（PC は黒、スマホは巻の色）。下端をページの背景へ溶かす。溶かすのは地と空気だけで、ヒーロー全体には
    マスクを掛けない（掛けると下端のドットまで消えかける）。絵は自分のマスクで下を溶かす */
@@ -59,11 +57,39 @@ a { color: inherit; text-decoration: none; }
   mask-image: linear-gradient(180deg, #000 82%, transparent 100%);
 }
 #idx-hero-art::before { content: ""; position: absolute; inset: 0; background: var(--idx-hero-ground, transparent); }
-#idx-hero-img, #idx-hero-peer { position: absolute; display: block; }
-.idx-hero-slide { position: absolute; inset: 0; overflow: hidden; }
-/* 隣の巻の絵が間に合わないときの地：今の絵をぼかして暗く敷く（黒い板が見えるより自然。--fallback は index.ts）。
-   地は上から下へ暗く溶ける＝絵の下側と同じ暗さになる（R17） */
-#idx-hero-slide-peer::before {
+/* 表紙ギャラリーの横スクロールの領域（要件 06-7）。枠を横に並べ、送るのはブラウザの横スクロールと scroll snap に任せる
+   （指・トラックパッド・横のホイール。index.ts はボタン・点・← → のときに scrollTo するだけ）。
+   縦のスクロールはページへ渡る（overflow-y: hidden）。横の端で止まったときに、ブラウザの「戻る」の身振りへ抜けないよう
+   overscroll-behavior-x だけを contain にする（一括指定の overscroll-behavior は縦の受け渡しまで止める）。
+   スクロールバーは出さない（点が位置を示す） */
+#idx-hero-track {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  overflow-x: auto;
+  overflow-y: hidden;
+  scroll-snap-type: x mandatory;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  touch-action: manipulation;
+}
+/* 古い Safari 向け（scrollbar-width を読まない） */
+#idx-hero-track::-webkit-scrollbar { display: none; }
+/* scroll-behavior: smooth はここに書かない（ボタン・点で送るときの滑りは index.ts が scrollTo の behavior で指定する）。
+   CSS に書くと、画面幅を変えたときの揃え直し（再スナップ）まで滑る対象になり、Firefox では枠に揃わないまま止まることがある */
+/* 枠 1 枚＝ヒーロー 1 画面。1 回の払いで 1 枚ずつ進む（scroll-snap-stop: always） */
+.idx-hero-slide {
+  position: relative;
+  flex: 0 0 100%;
+  overflow: hidden;
+  scroll-snap-align: start;
+  scroll-snap-stop: always;
+}
+.idx-hero-slide > img { position: absolute; display: block; }
+/* 過去の巻の絵がまだ届いていない枠の地：今の絵をぼかして暗く敷く（黒い板が見えるより自然。--fallback は index.ts が
+   track に入れる）。地は上から下へ暗く溶ける＝絵の下側と同じ暗さになる（R17）。先頭の枠（今の絵）には敷かない。
+   絵が届いたら（data-loaded。index.ts）消す：残すと絵の下が薄くなる帯に今の巻の色が透けて混ざり、先頭の枠と見え方が変わる */
+.idx-hero-slide:not(:first-child, [data-loaded])::before {
   content: "";
   position: absolute;
   inset: -40px;
@@ -75,7 +101,7 @@ a { color: inherit; text-decoration: none; }
 #idx-hero-ext, #idx-hero-shade, #idx-hero-glow { position: absolute; pointer-events: none; }
 #idx-hero-ext, #idx-hero-shade { display: none; }
 /* ロゴの後ろの光と罫の色：ロゴと同じく読者の今の stage の色（ギャラリーで過去の巻の絵を見ても替えない） */
-/* 後光と文字の光彩（ここと :267、world-page.css:70）は意図して明度 57% 固定。枠・hover 地は --idx-accent-l に従う */
+/* 後光と文字の光彩（ここと、PC の締めの罫 #idx-hero-rule の text-shadow、world-page.css の #wp-mark の text-shadow）は意図して明度 57% 固定。枠・hover 地は --idx-accent-l に従う */
 #idx-hero-glow { background: radial-gradient(closest-side, hsl(var(--stage-hue) 91% 57% / 0.12), transparent 80%); }
 
 /* 読み込み中：ヒーローの絵が届くまで、背景の風景・絵・ロゴ・ボタン・ギャラリーのナビを隠して印だけを出す
@@ -110,7 +136,12 @@ html[data-hero-loading] #idx-hero-loading { display: flex; animation: idx-fade-i
 @keyframes idx-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .idx-hero-spinner { animation-duration: 2.4s; } }
 
-/* 送りボタン：PC はヒーローにマウスを載せたときとフォーカスのときだけ見せる。スマホは払うので出さない（DOM には残す） */
+/* 送りボタン：ヒーローにマウスを載せたとき（ホバーできる端末だけ）とキーボードで止まったときだけ見せる。
+   幅 900px 以下では出さない（払えない読者の道は点が持つ）。
+   **ホバーできない端末（タブレットなど）では、キーボードで止まったとき以外は見せず、押せもしない**（払って送る）。
+   「ホバーできない端末では初めから見せる」というガイドから意図して外している。作者の判断（2026-11-30）：ガイドの意図は
+   「操作が可能であることを分かりやすくしろ」だが、この送り動作はそもそも目立たせる必要がない操作で、読者が気付かなくても
+   困らない（「あ、こんなこともできたんだ」となる程度でよい）。見えないボタンが絵の上で指を受けないよう pointer-events も切る */
 .idx-hero-nav {
   position: absolute;
   z-index: 2;
@@ -127,43 +158,70 @@ html[data-hero-loading] #idx-hero-loading { display: flex; animation: idx-fade-i
   cursor: pointer;
   opacity: 0;
   transition: opacity 0.2s;
+  touch-action: manipulation;
 }
 #idx-hero-newer { left: 20px; }
 #idx-hero-older { right: 20px; }
-#idx-hero-art:hover .idx-hero-nav:not([disabled]),
+@media (hover: hover) {
+  #idx-hero-art:hover .idx-hero-nav:not([disabled]) { opacity: 1; }
+}
 .idx-hero-nav:focus-visible { opacity: 1; }
+@media (hover: none) {
+  .idx-hero-nav:not(:focus-visible) { opacity: 0; pointer-events: none; }
+}
 .idx-hero-nav[disabled] { opacity: 0; pointer-events: none; }
 .idx-hero-nav:focus-visible { outline: 2px solid var(--idx-accent); outline-offset: 2px; }
 
+/* 点：見える点は小さいまま、押せる箱（button）だけを広げる。点は箱の中央に ::before で描く
+   （背景のグラデーションで描くと強制カラーで消える＝下の forced-colors の規則で形を出し直せるよう、枠と地で描く）。
+   箱は隣と隙間なく並べる（gap: 0）＝押せる範囲が重ならない。今いる所は色だけで分けない（PC は輪と塗り、指の端末は大きさ） */
 #idx-hero-dots {
   position: absolute;
   z-index: 2;
   display: flex;
-  gap: 10px;
+  gap: 0;
   transform: translateX(-50%);
 }
 #idx-hero-dots button {
-  width: 8px;
-  height: 8px;
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
   padding: 0;
+  border: none;
   border-radius: 50%;
-  border: 1px solid rgba(255, 255, 255, 0.7);
   background: transparent;
   cursor: pointer;
 }
-#idx-hero-dots button[aria-current="true"] { background: rgba(255, 255, 255, 0.9); }
+#idx-hero-dots button::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.7);
+}
+#idx-hero-dots button[aria-current="true"]::before { background: rgba(255, 255, 255, 0.9); }
 #idx-hero-dots button:focus-visible { outline: 2px solid var(--idx-accent); outline-offset: 2px; }
+/* 指で押す端末と狭い幅：押せる箱は 44×44、見える点は半径 3px（今いる所は半径 4px の白） */
+@media (max-width: 900px), (pointer: coarse) {
+  #idx-hero-dots button { width: 44px; height: 44px; }
+  #idx-hero-dots button::before { width: 6px; height: 6px; border: none; background: rgba(255, 255, 255, 0.7); }
+  #idx-hero-dots button[aria-current="true"]::before { width: 8px; height: 8px; background: #fff; }
+}
 
-/* ロゴの列：ロゴ・締めの飾り・読み始めるボタンを縦に積む */
+/* ロゴの列：ロゴ・締めの飾り・読み始めるボタンを縦に積む。
+   横スクロールの領域の上に重なるが、ロゴの上からでも払えるよう指とマウスを素通しする（pointer-events: none は子に
+   受け継がれ、スマホの display: contents でも同じ）。押せるのは読み始めるボタンだけ */
 #idx-hero-side {
   position: absolute;
   z-index: 1;
   display: flex;
   flex-direction: column;
   align-items: center;
+  pointer-events: none;
 }
 #idx-hero-side h1 { display: contents; }
-#idx-cta { display: flex; flex-direction: column; align-items: center; gap: 6px; }
+#idx-cta { display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: auto; }
 
 /* 読み始めるボタン */
 #idx-cta-btn {
@@ -228,7 +286,7 @@ body[data-reader="caught"] #idx-cta-btn { color: #d8d8d8; border-color: rgba(255
   #idx-hero-ext::before { left: 0; background-position: 0% 0%; }
   #idx-hero-ext::after { right: 0; background-position: 100% 0%; }
   /* 端を溶かすマスクは 2 枚重ね（左右の端＋下）。重ねるときは mask-composite: intersect が要る（既定の足し合わせだと効かない） */
-  #idx-hero-img, #idx-hero-peer {
+  .idx-hero-slide > img {
     height: 100cqh;
     width: auto;
     top: 0;
@@ -746,7 +804,7 @@ a.cl-ep-link:hover { text-decoration: underline; }
   }
   /* 絵の高さはヒーローの 80%（絵の 1px＝80/2160 cqh）。人物の中心 x 2330 を画面の左から 26% に置く。
      絵は人物の左右にも背景が続くので、どの比率の画面でも絵が画面の端まで届く */
-  #idx-hero-img, #idx-hero-peer {
+  .idx-hero-slide > img {
     top: 0;
     height: 80cqh;
     width: auto;
@@ -760,11 +818,9 @@ a.cl-ep-link:hover { text-decoration: underline; }
   #idx-hero-rule { display: none; }
   #idx-hero-logo { position: absolute; z-index: 1; right: 2%; top: 6%; height: 44%; width: auto; }
   #idx-cta { position: absolute; z-index: 1; left: 50%; bottom: 9%; transform: translateX(-50%); }
-  #idx-hero-dots { left: 50%; bottom: 20%; gap: 4px; }
+  /* 点の押せる箱の大きさは上の @media (max-width: 900px), (pointer: coarse) */
+  #idx-hero-dots { left: 50%; bottom: 20%; }
   .idx-hero-nav { display: none; }
-  /* 指で押せる大きさ（見た目の点は小さいまま） */
-  #idx-hero-dots button { width: 32px; height: 32px; border: none; background: radial-gradient(circle, rgba(255, 255, 255, 0.7) 0 3px, transparent 3.5px); }
-  #idx-hero-dots button[aria-current="true"] { background: radial-gradient(circle, #fff 0 4px, transparent 4.5px); }
 
   /* 扉絵バナーは絵を上、文字を下に。下から暗くする */
   .idx-ep { min-height: 210px; justify-content: flex-end; padding: 16px; }
@@ -784,7 +840,16 @@ a.cl-ep-link:hover { text-decoration: underline; }
 
 /* ===== 強制カラーモード（Windows のコントラスト テーマ） =====
    既読の点は背景色で描いていて、強制カラーではチップの地と同じ色（Canvas）になって消える。文字の色（CanvasText）で
-   塗り直す。表紙の点（#idx-hero-dots）はここでは扱わない。検査：e2e/forced-colors.spec.ts */
+   塗り直す。表紙の点（#idx-hero-dots）は地の色が消えるので、点を ButtonText の輪で描き、今いる所は Highlight で塗る
+   （今いる所は一回り大きくもする＝色だけに頼らない。強制カラーの置き換えを外して、システム色を自分で当てる）。検査：e2e/forced-colors.spec.ts */
 @media (forced-colors: active) {
   .idx-chip--read::after { background: CanvasText; }
+  #idx-hero-dots button::before {
+    forced-color-adjust: none;
+    width: 10px;
+    height: 10px;
+    border: 1px solid ButtonText;
+    background: Canvas;
+  }
+  #idx-hero-dots button[aria-current="true"]::before { width: 12px; height: 12px; border-color: Highlight; background: Highlight; }
 }

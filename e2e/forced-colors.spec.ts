@@ -137,3 +137,35 @@ for (const [name, url, selector] of [
         expect(rgba(paint.bg)[3], `印の色が透けている：${paint.bg}`).toBeGreaterThanOrEqual(0.5);
     });
 }
+
+// 目次の表紙の点（toc-page.css）。見える点は button の ::before の枠と地で描いている。強制カラーでは地の色が消されるので、
+// 点を ButtonText の輪、今いる所を Highlight の塗りで描き直している。点が消えず（輪がある）、今いる所が区別できることを見る
+test('目次の表紙の点：点が消えず、今いる所が区別できる', async ({ page }) => {
+    const story = [
+        { volume: 1, epRange: [1, 2], afterword: { published: false }, episodes: [
+            { id: 1, title: '第1話', sections: [{ id: 1, published: true }, { id: 2, published: true }] },
+            { id: 2, title: '第2話', sections: [{ id: 1, published: false }] }] },
+        { volume: 2, epRange: [3, 3], afterword: { published: false }, episodes: [
+            { id: 3, title: '第3話', sections: [{ id: 1, published: true }, { id: 2, published: false }] }] },
+    ];
+    await page.route('**/story.json', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(story) }));
+    await page.addInitScript(() => { localStorage.setItem('read', JSON.stringify(['01-02'])); });
+    await page.goto('/lirmena/');
+    const dots = page.locator('#idx-hero-dots button');
+    await expect(dots).toHaveCount(2);
+    const looks = await dots.evaluateAll((els) => els.map((el) => {
+        const s = getComputedStyle(el, '::before');
+        return { content: s.content, w: parseFloat(s.width), border: [s.borderTopWidth, s.borderTopStyle, s.borderTopColor], bg: s.backgroundColor };
+    }));
+    for (const l of looks) {
+        expect(l.content).not.toBe('none');
+        expect(l.w).toBeGreaterThan(4);
+        // 輪がある（地が消されても形が残る）
+        expect(l.border[0]).not.toBe('0px');
+        expect(l.border[1]).not.toBe('none');
+    }
+    // 今いる所（先頭）と、ほかの点の見た目が違う
+    expect(looks[0]).not.toEqual(looks[1]);
+    // 色だけに頼らない（Firefox の Highlight は半透明のことがある）＝今いる所は大きさも違う
+    expect(looks[0].w).toBeGreaterThan(looks[1].w);
+});

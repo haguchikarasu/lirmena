@@ -18,8 +18,10 @@
  *     初期表示は index.html の早期スクリプトが端末の stage（lirmena.storyStage。公開直後は埋め込みの表で引き上げる）から先に入れ、ここは story.json で
  *     stage を算出し直して違っていれば差し替える（applyStoryStage）。キーカラーは <html data-story-stage>（toc.css）
  *   - **表紙ギャラリー**：今の stage から過去の巻の絵へ遡れる（右＝過去）。替えるのは絵だけで、ロゴ・キーカラー・
- *     favicon・次に開いたときの絵は今の stage のまま。閲覧位置は覚えない。PC はボタン（ホバーで出る）、スマホは払う
- *     （指に付いてくるカルーセル）、ドットでも移れる。隣の巻の絵は img.decode() まで先読みする（R17）
+ *     favicon・次に開いたときの絵は今の stage のまま。閲覧位置は覚えない。送るのはブラウザの横スクロールと scroll snap
+ *     （#idx-hero-track。指・トラックパッド・横のホイール）で、ボタン（ホバーで出る）・点・← → は scrollTo するだけ。
+ *     閲覧位置はスクロール位置から求める。絵は今いる枠とその両隣にだけ src を入れ（点で離れた巻へ行くときは途中の枠にも）、
+ *     decode まで進める（R17）
  *   - **読み始めるボタン**（ヒーロー）と上の帯の「▶ 第N話 #M」：初めて＝第1話から、途中＝「続きから読む」の地点
  *     （volumes.resolveResumePoint）へ、最新まで読了＝最新の節を読み返す（下に次回の更新）。
  *     読者の状態は <body data-reader="first|mid|caught">
@@ -338,71 +340,210 @@ function applyStoryStage(): void {
 // ----- 表紙ギャラリー（要件 06-7）-----
 // **閲覧位置は stage ではない。** 過去の表紙を見ている間も、stage 由来の状態（data-story-stage・キーカラー・ロゴ・
 // favicon・lirmena.storyStage・巻カードの初期 open）は今の stage のまま＝書き込み系は applyStoryStage だけが行い、
-// 以下の関数群はヒーローの絵（#idx-hero-img と隣の #idx-hero-peer）とナビの見た目しか触らない。
-// 絵は 1 枚ずつ枠（.idx-hero-slide）に入れ、払う間は枠ごと指に付いてくる。確定は「幅の 1/5 以上」か「0.5px/ms より速い払い」。
+// 以下の関数群は横スクロールの領域（#idx-hero-track）の枠と絵・ナビの見た目・空気の --art-url しか触らない。
+// 送るのはブラウザの横スクロールと scroll snap（toc-page.css）。指・トラックパッド・横のホイールはブラウザが受け、
+// ここはボタン・点・← → のときに scrollTo するだけ。**閲覧位置はスクロール位置から求める**（別の添字を真実として持たない）。
+// 依存: #idx-hero-art・#idx-hero-track（先頭の枠 #idx-hero-slide と #idx-hero-img）・#idx-hero-newer・#idx-hero-older・
+//       #idx-hero-dots・#idx-hero-status・#idx-hero-ext（index.html）
 
 // ギャラリーの 1 コマ。[0] が今の stage の絵で、末尾が第1巻。**未来の巻は入れない**（ネタバレ）
 type HeroShot = { url: string; label: string };
 let _shots: HeroShot[] = [];
-// 閲覧位置。0 = 今の stage。**永続化しない**
-let _pos = 0;
-let _sliding = false;
-// 先読み：URL → decode 済みの Promise。全巻は読まない（過去の表紙を見ない読者が大半で、スマホの通信量が無駄になる）
-const _ready = new Map<string, Promise<void>>();
-// toc-page.css の .idx-hero-slide とは独立（動きは JS が transition を書く）
-const SLIDE = 'translate 0.32s cubic-bezier(.2, .8, .2, 1)';
-const SLIDE_FALLBACK_MS = 450;
+// 送っている最中の行き先（ボタン・点・← → を押した瞬間に決め、行き先に着いて止まったら null に戻す。読者が自分で
+// 動かし始めたら捨てる）。連打はここからさらに進める＝2 回押せば 2 枚進み、端で止まる。
+// スクロール位置がまだ動き出していない間も「押した先」を今いる所として扱うため（点がすぐ替わる・連打が範囲を出ない）
+let _pending: number | null = null;
+// 最後に止まった位置。#idx-hero-status を「止まった位置が前と変わったときだけ」書くための比較用（真実はスクロール位置）
+let _settledPos = 0;
+// 行き先に着いていない「止まった知らせ」を捨てた後（_settle）と、送りを頼んだとき（_goHero）に掛ける見切りの時間と、
+// そのタイマー。scroll が来るたびに取り消し、来ないまま切れたら今いる所を受け入れる
+const SETTLE_GIVE_UP_MS = 1500;
+let _giveUpTimer = 0;
+
+// _armGiveUp(): void — 見切りを掛ける（掛け直す）。SETTLE_GIVE_UP_MS たっても **スクロール位置が掛けたときから動いていなければ**、
+// 送りはもう動いていない＝行き先を捨てて、今いる所を受け入れる（_settle）。位置が動いていたら、まだ滑っている＝掛け直す。
+// scroll の知らせが来ないことだけでは見切らない：滑っている途中でも知らせが 1 秒以上途切れることがあり（フレームが回らない
+// とき。Playwright の WebKit で実測）、そこで見切ると点がいったん途中の巻へ戻り、続けて押した送りが途中から測られる
+function _armGiveUp(): void {
+    const track = _heroEl.track();
+    window.clearTimeout(_giveUpTimer);
+    if (!track) return;
+    const from = track.scrollLeft;
+    _giveUpTimer = window.setTimeout(() => {
+        if (_pending === null) return;
+        if (track.scrollLeft !== from) { _armGiveUp(); return; }
+        _pending = null;
+        _settle();
+    }, SETTLE_GIVE_UP_MS);
+}
 
 const _heroEl = {
     art: () => document.getElementById('idx-hero-art'),
-    slide: () => document.getElementById('idx-hero-slide'),
-    peer: () => document.getElementById('idx-hero-slide-peer'),
+    track: () => document.getElementById('idx-hero-track'),
     img: () => document.getElementById('idx-hero-img') as HTMLImageElement | null,
-    peerImg: () => document.getElementById('idx-hero-peer') as HTMLImageElement | null,
 };
 
-// _rebuildHeroGallery(stage: StoryStage): void — stage から 1 まで遡る履歴を作り、今の stage の絵を出す
-function _rebuildHeroGallery(stage: StoryStage): void {
-    _shots = [];
-    for (let s = stage; s >= 1; s--) {
-        _shots.push({ url: themeUrl(s, 'hero-wide.avif'), label: s > _story.length ? '完結' : `第${s}巻` });
-    }
-    _pos = 0;
-    _buildHeroDots();
-    _renderHero();
-    // ページが落ち着いたら 1 つ前の巻だけ先読み（払い始めてから読むと、届くまで枠の地が見える）
-    const idle = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 1500));
-    idle(() => _preload(1));
+// i 番目の枠の絵（無ければ null）。枠は track の子の順＝_shots の順
+function _slideImg(i: number): HTMLImageElement | null {
+    return _heroEl.track()?.children[i]?.querySelector('img') ?? null;
 }
 
-// 今の閲覧位置の絵とナビを描く。ナビは遡れる表紙が 1 枚なら出さず、端の向きのボタンは押せなくする
-function _renderHero(): void {
-    const shot = _shots[_pos];
-    const img = _heroEl.img();
-    if (!shot || !img) return;
-    setSrc(img, shot.url);
-    img.alt = `${shot.label}の表紙`;
-    // 空気（PC）の背景。CSS 変数の url() は使う側のスタイルシートの場所で解決されるので絶対 URL で渡す
-    document.getElementById('idx-hero-ext')?.style.setProperty('--art-url', `url("${img.src}")`);
+// _scrollPos(): number — スクロール位置からいちばん近い枠の番号（0〜枚数-1）。track が無い・幅 0 なら 0
+function _scrollPos(): number {
+    const track = _heroEl.track();
+    if (!track || track.clientWidth === 0) return 0;
+    const p = Math.round(track.scrollLeft / track.clientWidth);
+    return Math.min(Math.max(p, 0), Math.max(_shots.length - 1, 0));
+}
+
+// _currentPos(): number — 今いる所。送っている最中は行き先、それ以外はスクロール位置
+function _currentPos(): number {
+    return _pending ?? _scrollPos();
+}
+
+// _ensureSrc(i: number): void — i 番目の枠の絵に src が無ければ入れる（範囲外・先頭は何もしない＝先頭は applyStoryStage 側）。
+// 入れたら decode まで先に進めておく（届いてから描くまでの間に枠の地が見えないように。R17）。
+// 届いたら枠に data-loaded を付ける＝枠の地（今の絵をぼかしたもの。toc-page.css）を消す。消さないと、絵の下が薄くなる
+// 帯に今の巻の色が透けて混ざり、先頭の枠と見え方が変わる。届かなかった（404 など）枠は地を残す
+function _ensureSrc(i: number): void {
+    if (i <= 0) return;
+    const img = _slideImg(i);
+    const shot = _shots[i];
+    if (!img || !shot || img.hasAttribute('src')) return;
+    const slide = img.parentElement;
+    img.addEventListener('load', () => { if (slide) slide.dataset.loaded = ''; }, { once: true });
+    img.src = shot.url;
+    img.decode().catch(() => { /* 404 でも送る操作は止めない */ });
+}
+
+// _loadAround(pos: number): void — 今いる枠とその両隣にだけ src を入れる。全部の枠には入れない
+// （過去の表紙を見ない読者が大半で、スマホの通信量が無駄になる）
+function _loadAround(pos: number): void {
+    for (let i = pos - 1; i <= pos + 1; i++) _ensureSrc(i);
+}
+
+// _markDots(pos: number): void — 点の aria-current を pos に合わせる。値が変わらない点には書かない
+// （点は作り直さない＝押した点が消えてフォーカスが落ちることがない）
+function _markDots(pos: number): void {
+    document.querySelectorAll<HTMLButtonElement>('#idx-hero-dots button[data-pos]').forEach((b) => {
+        const v = String(Number(b.dataset.pos) === pos);
+        if (b.getAttribute('aria-current') !== v) b.setAttribute('aria-current', v);
+    });
+}
+
+// _updateNav(pos: number): void — 送りボタンの表示と押せるか。遡れる表紙が 1 枚なら出さず、端の向きのボタンは押せなくする
+function _updateNav(pos: number): void {
     const many = _shots.length > 1;
     const newer = document.getElementById('idx-hero-newer') as HTMLButtonElement | null;
     const older = document.getElementById('idx-hero-older') as HTMLButtonElement | null;
     const focused = document.activeElement;
-    if (newer) { newer.hidden = !many; newer.disabled = _pos <= 0; }
-    if (older) { older.hidden = !many; older.disabled = _pos >= _shots.length - 1; }
+    if (newer) { newer.hidden = !many; newer.disabled = pos <= 0; }
+    if (older) { older.hidden = !many; older.disabled = pos >= _shots.length - 1; }
     // 端に来て押せなくなったボタンにフォーカスがあると、フォーカスがページの外（body）へ落ちて ← → も効かなくなる。
     // 反対向きのボタンへ移す（キーボードの読者がヒーローの中に留まる）
     if (focused === newer && newer?.disabled) older?.focus();
     else if (focused === older && older?.disabled) newer?.focus();
-    // ドットは作り直さず印だけ替える（作り直すと、押したドットが消えてフォーカスが落ちる）
-    document.querySelectorAll<HTMLButtonElement>('#idx-hero-dots button[data-pos]').forEach((b) => {
-        b.setAttribute('aria-current', String(Number(b.dataset.pos) === _pos));
-    });
-    const status = document.getElementById('idx-hero-status');
-    if (status) status.textContent = many ? `${shot.label}の表紙（${_pos + 1} / ${_shots.length}）` : '';
 }
 
-// ドットを履歴の枚数だけ作る（履歴が変わったとき＝_rebuildHeroGallery だけ）。遡れる表紙が 1 枚なら出さない
+// _setArtUrl(pos: number): void — 空気（PC）の背景を、いま見えている表紙の絵にする。
+// CSS 変数の url() は使う側のスタイルシートの場所で解決されるので絶対 URL（img.src）で渡す
+function _setArtUrl(pos: number): void {
+    const src = _slideImg(pos)?.src;
+    if (src) document.getElementById('idx-hero-ext')?.style.setProperty('--art-url', `url("${src}")`);
+}
+
+// _slideLeft(i: number): number — i 番目の枠の左端（track の中の scrollLeft の値）
+function _slideLeft(i: number): number {
+    const track = _heroEl.track();
+    if (!track) return 0;
+    return (track.children[i] as HTMLElement | undefined)?.offsetLeft ?? i * track.clientWidth;
+}
+
+// _settle(): void — スクロールが止まったとき（scrollend か、その代わり）。行き先を解き、止まった位置に合わせてナビ・
+// 読み上げ・空気を直す。読み上げ（#idx-hero-status）は止まった位置が前と変わったときだけ書く（開いた直後・作り直しのときは空のまま）。
+// **行き先があって、まだそこに着いていない知らせは捨てる**：送っている途中で押し直すと、取り消された前のスクロールの
+// 止まった知らせが後から届く。それで行き先を解くと、途中の位置で止まった扱いになり、読み上げに途中の巻が出る
+// （src/keyscroll.ts と同じ考え）。次の知らせ（新しい行き先に着いたとき）を待つ。
+// **ただし待ち続けない**：送りが行き先の手前で本当に止まること（絵が届いてブラウザが揃え直したとき等）があり、そのままだと
+// 行き先の点・古いボタンの状態のまま残る。見切り（_armGiveUp）を掛け、スクロール位置が動かないまま時間が過ぎたら、
+// 着いた先を今いる所として受け入れる（行き先へ送り直しはしない。位置はブラウザのスナップに任せる）
+function _settle(): void {
+    const track = _heroEl.track();
+    window.clearTimeout(_giveUpTimer);
+    if (_pending !== null && track && Math.abs(track.scrollLeft - _slideLeft(_pending)) >= 1) {
+        _armGiveUp();
+        return;
+    }
+    _pending = null;
+    const pos = _scrollPos();
+    _loadAround(pos);
+    _markDots(pos);
+    _updateNav(pos);
+    _setArtUrl(pos);
+    if (pos !== _settledPos) {
+        _settledPos = pos;
+        const status = document.getElementById('idx-hero-status');
+        const shot = _shots[pos];
+        if (status && shot) status.textContent = `${shot.label}の表紙（${pos + 1} / ${_shots.length}）`;
+    }
+}
+
+// _rebuildHeroGallery(stage: StoryStage): void — stage から 1 まで遡る履歴を作り直し、先頭（今の stage）へ瞬時に戻す。
+// 先頭の枠は作り直さない（#idx-hero-img は早期スクリプトが src を入れた要素のまま。src は今の stage の絵に合わせる）。
+// 過去の巻の枠は src を入れずに足す（_loadAround が今いる所の両隣にだけ入れる）。
+// 表紙が 2 枚以上なら全部の枠に「スライド」の名前（role・aria-roledescription・「i / n」の aria-label）を付け、1 枚なら
+// 先頭の枠から 3 つとも外す（第1巻の読者に「1 / 1 スライド」と読ませない。ボタンも点も出さないのと揃える）。
+// 「読破を消す」でも再実行される（冪等。3 枚 → 1 枚に縮んだときも外れる）
+function _rebuildHeroGallery(stage: StoryStage): void {
+    const track = _heroEl.track();
+    const img = _heroEl.img();
+    if (!track || !img) return;
+    _shots = [];
+    for (let s = stage; s >= 1; s--) {
+        _shots.push({ url: themeUrl(s, 'hero-wide.avif'), label: s > _story.length ? '完結' : `第${s}巻` });
+    }
+    // 枠を替える前に先頭へ戻す（過去の表紙を見ている最中に作り直しても、替わる途中の枠を見せない）。
+    track.scrollTo({ left: 0, behavior: 'instant' });
+    _pending = null;
+    window.clearTimeout(_giveUpTimer);
+    _settledPos = 0;
+    while (track.children.length > 1) track.lastElementChild?.remove();
+    setSrc(img, _shots[0].url);
+    img.alt = `${_shots[0].label}の表紙`;
+    for (let i = 1; i < _shots.length; i++) {
+        const slide = document.createElement('span');
+        slide.className = 'idx-hero-slide';
+        const im = document.createElement('img');
+        im.alt = `${_shots[i].label}の表紙`;
+        im.fetchPriority = 'low';
+        slide.appendChild(im);
+        track.appendChild(slide);
+    }
+    // 枠の名前（カルーセルの枠の書き方。i は 1 始まりの元の順）。1 枚のときは付けない（上の説明）
+    const many = _shots.length > 1;
+    Array.from(track.children).forEach((slide, i) => {
+        if (many) {
+            slide.setAttribute('role', 'group');
+            slide.setAttribute('aria-roledescription', 'スライド');
+            slide.setAttribute('aria-label', `${i + 1} / ${_shots.length}`);
+        } else {
+            for (const a of ['role', 'aria-roledescription', 'aria-label']) slide.removeAttribute(a);
+        }
+    });
+    // 過去の巻の絵が届く前の枠の地（toc-page.css）。今の絵をぼかして敷く
+    track.style.setProperty('--fallback', `url("${img.src}")`);
+    _buildHeroDots();
+    _markDots(0);
+    _updateNav(0);
+    _setArtUrl(0);
+    const status = document.getElementById('idx-hero-status');
+    if (status) status.textContent = '';
+    // ページが落ち着いたら隣（1 つ前の巻）の絵だけ読んでおく（払い始めてから読むと、届くまで枠の地が見える）
+    const idle = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 1500));
+    idle(() => _loadAround(_scrollPos()));
+}
+
+// 点を履歴の枚数だけ作る（履歴が変わったとき＝_rebuildHeroGallery だけ）。遡れる表紙が 1 枚なら出さない
 function _buildHeroDots(): void {
     const dots = document.getElementById('idx-hero-dots');
     if (!dots) return;
@@ -419,148 +560,88 @@ function _buildHeroDots(): void {
     });
 }
 
-// 閲覧位置 pos の絵を「すぐ描ける」状態（decode 済み）にしておく。範囲外・読み済みは何もしない
-function _preload(pos: number): void {
-    const shot = _shots[pos];
-    if (!shot || _ready.has(shot.url)) return;
-    const im = new Image();
-    im.fetchPriority = 'low';
-    im.src = shot.url;
-    _ready.set(shot.url, im.decode().catch(() => { /* 404 でも払う操作は止めない */ }));
-}
-
-// 隣（step＝+1 で過去、-1 で新しい方。ドットからは 2 以上もある）の絵を外側に置く。範囲外なら false。
-// 間に合わなかったとき（遅い回線）に黒い地が見えないよう、枠の地に今の絵をぼかして敷く（--fallback。toc-page.css）
-function _placePeer(step: number): boolean {
-    const peer = _heroEl.peer();
-    const peerImg = _heroEl.peerImg();
-    const shot = _shots[_pos + step];
-    if (!peer || !peerImg || !shot || step === 0) { if (peer) peer.hidden = true; return false; }
-    setSrc(peerImg, shot.url);
-    peer.style.setProperty('--fallback', `url("${_heroEl.img()?.src ?? ''}")`);
-    peer.hidden = false;
-    _preload(_pos + step + Math.sign(step));   // さらにその先を先読み
-    return true;
-}
-
-// 指の位置 dx（px）に合わせて 2 枚を並べる（transition なし＝指に付いてくる）。左へ払う（dx < 0）と過去の巻が右から入る
-function _follow(dx: number, step: number = dx < 0 ? 1 : -1): void {
-    const art = _heroEl.art();
-    const slide = _heroEl.slide();
-    const peer = _heroEl.peer();
-    if (!art || !slide || !peer) return;
-    const w = art.clientWidth;
-    const has = _placePeer(step);
-    const d = has ? dx : dx / 4;   // 端の巻では 1/4 しか付いてこない＝「この先は無い」
-    slide.style.transition = peer.style.transition = 'none';
-    slide.style.translate = `${d}px 0`;
-    peer.style.translate = `${d + (step > 0 ? w : -w)}px 0`;
-}
-
-// el の transition が終わったら 1 度だけ fn。transitionend が来ない場合（動きを減らす設定・裏のタブ）に備えて時間でも締める
-function _afterSlide(el: HTMLElement, fn: () => void): void {
-    let done = false;
-    const end = () => { if (!done) { done = true; fn(); } };
-    if (matchMedia('(prefers-reduced-motion: reduce)').matches) { end(); return; }
-    el.addEventListener('transitionend', end, { once: true });
-    window.setTimeout(end, SLIDE_FALLBACK_MS);
-}
-
-// 確定：今の絵を外へ、隣の絵を真ん中へ滑らせてから、2 枚の役を入れ替える
-function _commit(step: number): void {
-    const art = _heroEl.art();
-    const slide = _heroEl.slide();
-    const peer = _heroEl.peer();
-    if (!art || !slide || !peer) return;
-    const w = art.clientWidth;
-    _sliding = true;
-    slide.style.transition = peer.style.transition = SLIDE;
-    slide.style.translate = `${step > 0 ? -w : w}px 0`;
-    peer.style.translate = '0 0';
-    _afterSlide(peer, () => {
-        _pos += step;
-        slide.style.transition = 'none';
-        _renderHero();                 // 前面に隣の絵を入れる（decode 済みの同じ画像なので見た目は変わらない）
-        slide.style.translate = '0 0';
-        peer.hidden = true;
-        _sliding = false;
-        _preload(_pos - 1); _preload(_pos + 1);
-    });
-}
-
-// 取り消し：2 枚とも元の位置へ滑って戻る（動きを減らす設定では、滑らずに戻る）
-function _cancel(step: number): void {
-    const art = _heroEl.art();
-    const slide = _heroEl.slide();
-    const peer = _heroEl.peer();
-    if (!art || !slide || !peer) return;
-    const w = art.clientWidth;
-    // 動きを減らす設定のときは滑らせない（その場で元の位置へ戻る。確定の側は _afterSlide がすぐ終わらせる）
+// _goHero(target: number): void — ボタン・点・← → から：target 番目の枠へ送る（範囲の外は端に丸める。今いる所なら何もしない）。
+// 行き先を先に決めて点を替え、行き先と途中の枠の絵を入れてから scrollTo する。滑らせるかはここで決める
+// （動きを減らす設定では瞬時）。**CSS の scroll-behavior: smooth には任せない**——画面幅を変えたときの揃え直し（再スナップ）
+// まで滑る対象になり、Firefox では枠に揃わないまま止まることがある。scrollIntoView は使わない（ページごと縦に動く）
+function _goHero(target: number): void {
+    const track = _heroEl.track();
+    const to = Math.min(Math.max(target, 0), _shots.length - 1);
+    const from = _currentPos();
+    if (!track || to < 0 || to === from) return;
+    _pending = to;
+    _markDots(to);
+    for (let i = Math.min(from, to); i <= Math.max(from, to); i++) _ensureSrc(i);
+    const left = _slideLeft(to);
+    // 既にその位置にいる（スクロールが起きない＝止まった知らせが来ない）なら、ここで止まった扱いにする。
+    // ただし別の滑り（動き出す前に押し直した前の送り）が走っているかもしれないので、瞬時の scrollTo で打ち消してから
+    // （打ち消さないと、前の送りがそのまま着いて、押し直しが消える）。今と同じ位置への瞬時の scrollTo でも、
+    // 滑り出す前の smooth は 3 ブラウザとも取り消される（2026-11-30 に Playwright で実測）
+    if (Math.abs(track.scrollLeft - left) < 1) {
+        track.scrollTo({ left, behavior: 'instant' });
+        _settle();
+        return;
+    }
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    slide.style.transition = peer.style.transition = reduce ? 'none' : SLIDE;
-    slide.style.translate = '0 0';
-    peer.style.translate = `${step > 0 ? w : -w}px 0`;
-    _afterSlide(slide, () => { peer.hidden = true; });
+    track.scrollTo({ left, behavior: reduce ? 'instant' : 'smooth' });
+    // 送りが動き出さないまま（スクロール位置が変わらないまま）なら、見切って今いる所を受け入れる（_armGiveUp）。
+    // 知らせを待つだけだと、知らせが来ないブラウザ（WebKit は位置が変わらないスクロールで scroll も scrollend も送らない）で行き先が残る
+    _armGiveUp();
 }
 
-// ボタン・ドット・矢印キーから：行き先の絵を外側に置いてから滑らせる（離れた巻へは 1 枚ずつではなく直接）
-function _goHero(step: number): void {
-    if (_sliding || !_placePeer(step)) return;
-    // 予約した時点で「動いている」にする（_commit まで 2 フレームあり、その間の連打・キーリピートが二重に確定して _pos が範囲外へ出る）
-    _sliding = true;
-    _follow(step > 0 ? -0.01 : 0.01, step);
-    // transition を切った位置を確定させてから動かす（同じフレームだと開始値を取り違えて動きが飛ぶ）
-    requestAnimationFrame(() => requestAnimationFrame(() => _commit(step)));
-}
-
-// クリック・キー・払う操作の登録（1 度だけ。applyStoryStage は「読破を消す」で再実行されるため、ここに置かない）
+// クリック・キー・スクロールの登録（1 度だけ。applyStoryStage は「読破を消す」で再実行されるため、ここに置かない）
 function initHeroGallery(): void {
     const art = _heroEl.art();
-    if (!art) return;
-    document.getElementById('idx-hero-older')?.addEventListener('click', () => _goHero(1));
-    document.getElementById('idx-hero-newer')?.addEventListener('click', () => _goHero(-1));
+    const track = _heroEl.track();
+    if (!art || !track) return;
+    document.getElementById('idx-hero-older')?.addEventListener('click', () => _goHero(_currentPos() + 1));
+    document.getElementById('idx-hero-newer')?.addEventListener('click', () => _goHero(_currentPos() - 1));
     document.getElementById('idx-hero-dots')?.addEventListener('click', (e) => {
         const b = (e.target as Element).closest<HTMLButtonElement>('button[data-pos]');
-        if (b && !_sliding) { const d = Number(b.dataset.pos) - _pos; if (d) _goHero(d); }
+        if (b) _goHero(Number(b.dataset.pos));
     });
-    // ← → はヒーローの中にフォーカスがあるときだけ（ページのどこでも拾うと、シートの操作中にも絵が動く）
+    // ← → はヒーローの中にフォーカスがあるときだけ（ページのどこでも拾うと、シートの操作中にも絵が動く）。
+    // 1 枚ずつ送る（track にフォーカスがあるときのブラウザの既定の横スクロールは止める）。
+    // 修飾キーつきは触らない：絵をクリックすると tabindex="-1" の track にフォーカスが入り、Alt+←（ブラウザの「戻る」）などを奪う
     art.addEventListener('keydown', (e) => {
-        if (e.key === 'ArrowRight') { e.preventDefault(); _goHero(1); }
-        else if (e.key === 'ArrowLeft') { e.preventDefault(); _goHero(-1); }
+        if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+        if (e.key === 'ArrowRight') { e.preventDefault(); _goHero(_currentPos() + 1); }
+        else if (e.key === 'ArrowLeft') { e.preventDefault(); _goHero(_currentPos() - 1); }
     });
-    // 払う操作（指・ペン）：横の動きだけを拾い、縦のスクロールはブラウザに任せる（CSS の touch-action: pan-y）
-    let swipe: { x: number; y: number; t: number; id: number; dx: number; active: boolean } | null = null;
-    art.addEventListener('pointerdown', (e) => {
-        if (e.pointerType === 'mouse' || _shots.length < 2 || _sliding) return;
-        swipe = { x: e.clientX, y: e.clientY, t: e.timeStamp, id: e.pointerId, dx: 0, active: false };
-    });
-    art.addEventListener('pointermove', (e) => {
-        if (!swipe || e.pointerId !== swipe.id) return;
-        const dx = e.clientX - swipe.x;
-        const dy = e.clientY - swipe.y;
-        if (!swipe.active) {
-            if (Math.abs(dy) > 10 && Math.abs(dy) > Math.abs(dx)) { swipe = null; return; }   // 縦のスクロールだった
-            if (Math.abs(dx) < 10) return;
-            swipe.active = true;
-            // 指が枠の外へ出ても追い続ける。捕まえられない指（すでに離れた等）でも払う操作は続ける
-            try { art.setPointerCapture(e.pointerId); } catch { /* noop */ }
-        }
-        swipe.dx = dx;
-        _follow(dx);
-    });
-    const endSwipe = (e: PointerEvent) => {
-        if (!swipe || e.pointerId !== swipe.id) return;
-        const { dx, active, t } = swipe;
-        swipe = null;
-        if (!active) return;
-        const step = dx < 0 ? 1 : -1;
-        const fast = Math.abs(dx) / Math.max(1, e.timeStamp - t) > 0.5;
-        const far = Math.abs(dx) > art.clientWidth / 5;
-        if ((far || fast) && e.type === 'pointerup' && !_heroEl.peer()?.hidden) _commit(step);
-        else _cancel(step);
-    };
-    art.addEventListener('pointerup', endSwipe);
-    art.addEventListener('pointercancel', endSwipe);
+    // スクロールの途中：フレームに 1 回だけ、いちばん近い枠の両隣の絵を入れ、点を付け替える
+    // （送っている最中は行き先の点のまま＝押した瞬間に替わった点を、通り過ぎる枠で揺らさない）
+    let frame = 0;
+    track.addEventListener('scroll', () => {
+        if (frame) return;
+        frame = requestAnimationFrame(() => {
+            frame = 0;
+            const pos = _scrollPos();
+            _loadAround(pos);
+            if (_pending === null) _markDots(pos);
+        });
+    }, { passive: true });
+    // 止まったら（指を離してスナップし終えた・scrollTo が着いた）ナビと読み上げを直す。止まったことは scrollend で知る。
+    // 未対応のブラウザ（Safari 26.2 より前。iOS 26 に上げられない端末が残る）では、scroll が 150ms 来なくなったことで代える
+    // （characters.ts の _wireWheel と同じ。両方は走らせない）
+    if ('onscrollend' in window) {
+        track.addEventListener('scrollend', _settle);
+    } else {
+        let idle = 0;
+        track.addEventListener('scroll', () => {
+            window.clearTimeout(idle);
+            idle = window.setTimeout(_settle, 150);
+        }, { passive: true });
+    }
+    // 読者が自分で横に動かし始めたら、押した送りの行き先はもう行き先ではない。残すと、指で止めた位置ではなく
+    // 行き先の点のまま残り、次の送りも古い行き先から測られる（src/keyscroll.ts と同じ）。
+    // 横に動かす意図があるときだけ捨てる：指・ペンの pointerdown（マウスのクリックではスクロールしない）、touchstart、
+    // 横の wheel（deltaX が勝つか Shift つき）。絵の上で縦にホイールを回しただけ・マウスで押しただけでは捨てない
+    const forget = (): void => { _pending = null; };
+    track.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') forget(); }, { passive: true });
+    track.addEventListener('touchstart', forget, { passive: true });
+    track.addEventListener('wheel', (e) => {
+        if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey) forget();
+    }, { passive: true });
     art.addEventListener('dragstart', (e) => { e.preventDefault(); });
 }
 

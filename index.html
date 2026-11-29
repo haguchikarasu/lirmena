@@ -161,14 +161,20 @@
       <!-- 空気（PC だけ）：絵より横長の画面で、絵の左右の縁を引き伸ばしてぼかしたもの。絵の URL は --art-url（index.ts と早期スクリプト） -->
       <span id="idx-hero-ext" aria-hidden="true"></span>
       <span id="idx-hero-glow" aria-hidden="true"></span>
-      <!-- 絵は 1 枚ずつ「ヒーローと同じ大きさの枠」に入れて切り抜く（横長の絵がはみ出して隣の絵と重なるため）。
-           表紙ギャラリーでは枠ごと横に滑らせる。前面の #idx-hero-img は**常に「いま見えている表紙」**。
+      <!-- 表紙ギャラリーの横スクロールの領域（要件 06-7）。絵を 1 枚ずつ「ヒーローと同じ大きさの枠」（.idx-hero-slide）に入れて
+           切り抜き（横長の絵がはみ出して隣の絵と重なるため）、枠を横に並べて、ブラウザの横スクロールと scroll snap で 1 枚ずつ送る
+           （指・トラックパッド・横のホイールはブラウザが受ける。toc-page.css）。役割を持たない入れ物なので div。
+           tabindex="-1"：スクロールできる箱はブラウザが Tab の止まり先にすることがある。Tab の順は送りボタンと点に任せる。
+           先頭の枠だけを HTML に置き、過去の巻の枠は index.ts が足す（**未来の巻の枠は作らない**＝ネタバレ）。
+           先頭の #idx-hero-img は**常に今の stage の絵**で、過去の表紙を見ても差し替えない。
            **src 属性を HTML に持たせない**：属性があるとプリロードスキャナが第1巻の絵を先読みし、stage 2 以上の読者には
            第1巻 → 自分の巻の差し替えが必ず見える（2026-09-09 に実際に起きた）。src は下の早期スクリプトが入れる。
-           開いた直後に画面の大半を占める絵なので、取得の優先度を上げる（fetchpriority。src が後から入っても効く） -->
-      <span class="idx-hero-slide" id="idx-hero-slide"><img id="idx-hero-img" alt="表紙" fetchpriority="high" /></span>
-      <!-- 隣の巻の絵（払っている間・切り替えの間だけ出す）。地には今の絵をぼかして敷く（間に合わないとき黒い板を見せない） -->
-      <span class="idx-hero-slide" id="idx-hero-slide-peer" hidden><img id="idx-hero-peer" alt="" /></span>
+           開いた直後に画面の大半を占める絵なので、取得の優先度を上げる（fetchpriority。src が後から入っても効く）。
+           枠の「スライド」の名前（role・aria-roledescription・「i / n」の aria-label）はここに書かない：表紙が 2 枚以上のときだけ
+           index.ts が付ける（1 枚のときに「1 / 1 スライド」と読ませない） -->
+      <div id="idx-hero-track" tabindex="-1">
+        <span class="idx-hero-slide" id="idx-hero-slide"><img id="idx-hero-img" alt="表紙" fetchpriority="high" /></span>
+      </div>
       <!-- 縦長の画面でロゴが絵に重なるときだけ、ロゴの後ろを暗くする幕 -->
       <span id="idx-hero-shade" aria-hidden="true"></span>
       <section id="idx-hero-side">
@@ -182,8 +188,10 @@
           <small id="idx-cta-sub"></small>
         </nav>
       </section>
-      <!-- 表紙ギャラリー（要件 06-7）。**過去へ進むのが右**。遡れる表紙が 1 枚なら index.ts がボタンもドットも隠す。
-           スマホでは見えないが**DOM からは消さない**——払う操作だけにすると、スイッチ操作やキーボードの読者が辿り着けない -->
+      <!-- 表紙ギャラリーの送りボタンと点（要件 06-7）。**過去へ進むのが右**。遡れる表紙が 1 枚なら index.ts がボタンも点も隠す。
+           Tab の順（ロゴの列 → 送りボタン → 点）を保つため、横スクロールの領域より後ろに置く。
+           ホバーできない端末ではキーボードで止まったときだけ見せる（toc-page.css）。
+           スマホの幅では送りボタンを出さない（display: none）。払えない読者（スイッチ操作・キーボード）の道は点が持つ＝点は隠さない -->
       <button type="button" id="idx-hero-newer" class="idx-hero-nav" hidden aria-label="次の巻の表紙を見る">‹</button>
       <button type="button" id="idx-hero-older" class="idx-hero-nav" hidden aria-label="前の巻の表紙を見る">›</button>
       <nav id="idx-hero-dots" aria-label="表紙" hidden></nav>

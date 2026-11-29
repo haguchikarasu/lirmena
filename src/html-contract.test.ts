@@ -182,6 +182,29 @@ describe('HTML の書き方の契約：名前・見出し・読み上げ', () =>
         expect(tags.some(t => /^<p[\s>]/.test(t) && idOf(t) === 'title-screen-ep-title')).toBe(false);
     });
 
+    // 表紙ギャラリー（要件 06-7）：先頭の絵は横スクロールの領域の中に静的に置き、src 属性を書かない（プリロードスキャナが
+    // 第1巻の絵を先読みして、stage 2 以上の読者に差し替えが見える）。取得の優先度は上げたまま。
+    // 以前の隣の枠（#idx-hero-slide-peer・#idx-hero-peer）は作らない（過去の巻の枠は index.ts が足す）
+    it('目次のヒーロー：#idx-hero-track の中に #idx-hero-img があり、src 属性が無く fetchpriority="high"', () => {
+        const html = stripNonMarkup(read('index.html'));
+        const inner = /<div id="idx-hero-track"[^>]*>([^]*?)<\/div>/.exec(html);
+        expect(inner).not.toBeNull();
+        expect(openTags(inner![0])[0]).toMatch(/\stabindex="-1"/);
+        const tags = openTags(inner![1]);
+        const im = tags.find(t => idOf(t) === 'idx-hero-img') ?? '';
+        expect(im).not.toBe('');
+        expect(im).not.toMatch(/\ssrc\s*=/);
+        expect(im).toMatch(/\sfetchpriority="high"/);
+        // 雛形に置く枠は先頭の 1 枚だけ（未来の巻はもちろん、過去の巻の枠も HTML に書かない）
+        expect(tags.filter(t => /\bclass="[^"]*\bidx-hero-slide\b/.test(t))).toHaveLength(1);
+        // 先頭の枠の「スライド」の名前は雛形に書かない（表紙が 2 枚以上のときだけ index.ts が付ける。1 枚で「1 / 1 スライド」と読ませない）
+        const slide = tags.find(t => idOf(t) === 'idx-hero-slide') ?? '';
+        expect(slide).not.toBe('');
+        expect(slide).not.toMatch(/\s(role|aria-roledescription|aria-label)\s*=/);
+        expect(html).not.toContain('idx-hero-slide-peer');
+        expect(html).not.toContain('idx-hero-peer');
+    });
+
     it('目次の「読み込み中」に role を付けない', () => {
         const tag = openTags(read('index.html')).find(t => idOf(t) === 'idx-hero-loading');
         expect(tag).toBeDefined();
