@@ -383,6 +383,9 @@ function _initMainContainer(): HTMLElement {
     const mainContainer = document.querySelector<HTMLElement>('#main-container')!;
     mainContainer.addEventListener('wheel', (e) => {
         if (axis.getMode() === 'horizontal') return;
+        // Ctrl（Mac の Firefox は Cmd も）つきのホイールはブラウザの拡大縮小＝止めずに任せる。
+        // タッチパッドのピンチも ctrlKey つきの wheel で届く
+        if (e.ctrlKey || e.metaKey) return;
         e.preventDefault();
         const forward = axis.getProgressFromEvent(e) * WHEEL_SCROLL_MULTIPLIER;
         // 動きを減らす設定のときは滑らかにしない（その場で移る。着く位置は同じ）
