@@ -1,7 +1,7 @@
 /* _progress.css — progress-bar / opening-affordance / reading-anchor */
 
 /* ===================================================
-   進捗バー（progress.ts が #progress-fill の width を操作する）
+   進捗バー（progress.ts は #progress-fill の --progress に進捗率 0〜1 を書くだけ。伸ばすのは下の scale）
 =================================================== */
 #progress-bar {
   position: fixed;
@@ -13,21 +13,27 @@
   z-index: 10;
 }
 
+/* 塗りはバーと同じ大きさで置き、進行方向へ scale で縮めて見せる（width を書き換えない＝スクロールのたびに
+   レイアウトをやり直させない）。--progress が無いあいだは 0＝見えない */
 #progress-fill {
   position: absolute;
-  right: 0;
-  height: 100%;
-  width: 0%;
+  inset: 0;
   background: var(--progress-fill-color);
-  transition: width 0.15s linear;
+  transform-origin: right center;
+  scale: var(--progress, 0) 1;
+}
+/* 伸び縮みをなめらかにするのは、動きを減らす設定でないときだけ（拡大・縮小の transition の決まり＝design/architecture.md） */
+@media (prefers-reduced-motion: no-preference) {
+  #progress-fill {
+    transition: scale 0.15s linear;
+  }
 }
 
 /* 横書きモード：進捗バーの伸びる向き。
    縦書き（vertical-rl）は右→左に読み進めるため fill を右端固定で左へ伸ばす。
-   横書き（horizontal-tb）は左→右の慣習に合わせ左端固定で右へ伸ばす（width% の値は据置）。 */
+   横書き（horizontal-tb）は左→右の慣習に合わせ左端固定で右へ伸ばす（--progress の値は同じ）。 */
 html[data-writing-mode="horizontal"] #progress-fill {
-  right: auto;
-  left: 0;
+  transform-origin: left center;
 }
 
 /* 進捗バーの stage 別色切替は _base.css の html[data-story-stage="N"] { --stage-hue: ... } に一元化した

@@ -486,3 +486,31 @@ describe('CSS・TS の書き方の契約：動きを減らす設定', () => {
         expect(read(file)).not.toMatch(/behavior\s*:\s*['"]smooth['"]/);
     });
 });
+
+describe('CSS の書き方の契約：余白のリセット', () => {
+    // 全要素（*）に margin・padding を掛けない。ブラウザ標準の余白を消すのは _reset.css の @layer reset だけで、要素を名指しする
+    const STAR_SPACING = /(?:^|[\s,}])\*(?:::?[\w-]+)?\s*(?:,[^{}]*)?\{[^}]*\b(?:margin|padding)[\w-]*\s*:/;
+
+    it('検出器が、* に余白を掛けた規則を拾い、要素を名指しした規則は拾わない', () => {
+        expect(STAR_SPACING.test('*, *::before { box-sizing: border-box; margin: 0 }')).toBe(true);
+        expect(STAR_SPACING.test('a { color: red } *::after { padding-inline: 0 }')).toBe(true);
+        expect(STAR_SPACING.test('*, *::before { box-sizing: border-box } p, ul { margin: 0 }')).toBe(false);
+        expect(STAR_SPACING.test('.a > * + * { color: red } h1 { margin: calc(1px * 2) }')).toBe(false);
+    });
+
+    it.each(cssFiles())('%s：全要素（*）に margin・padding を掛けない', (file) => {
+        expect(STAR_SPACING.test(read(file).replace(/\/\*[\s\S]*?\*\//g, ''))).toBe(false);
+    });
+
+    it('_reset.css：余白のリセットは @layer reset の中にあり、index.css と toc.css が読む', () => {
+        const reset = read('src/styles/_reset.css').replace(/\/\*[\s\S]*?\*\//g, '').trim();
+        expect(reset.startsWith('@layer reset {')).toBe(true);
+        expect(reset).toMatch(/\bdialog, \[popover\] \{\s*margin: 0;\s*padding: 0;/);
+        for (const entry of ['src/styles/index.css', 'src/styles/toc.css']) expect(read(entry)).toContain("@import './_reset.css';");
+    });
+
+    it('層に入っているのは _reset.css だけ（ほかの CSS を層に入れると、層の外の指定に必ず負ける）', () => {
+        const layered = cssFiles().filter(f => /@layer\b/.test(read(f).replace(/\/\*[\s\S]*?\*\//g, '')));
+        expect(layered).toEqual(['src/styles/_reset.css']);
+    });
+});

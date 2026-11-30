@@ -242,12 +242,7 @@ html[data-writing-mode="vertical"] {
 /* ===================================================
    リセット・ベース
 =================================================== */
-*, *::before, *::after {
-  box-sizing: border-box;
-  margin: 0;
-  padding: 0;
-}
-
+/* 余白のリセットと box-sizing は _reset.css（index.css が先に読む） */
 [hidden] {
   display: none !important;
 }

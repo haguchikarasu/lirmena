@@ -11,7 +11,8 @@
  *   素朴な |scrollLeft|÷range は本文前後の空白余白ぶん端で張り付くため使わない（bg.ts.computeProgress に集約）。
  *
  * 塗り色:
- *   進捗バーの塗り色は CSS 側で解決する（当モジュールは触らない）。update() は #progress-fill の width（%）のみ書き込む。
+ *   進捗バーの塗り色は CSS 側で解決する（当モジュールは触らない）。update() は #progress-fill の --progress（0〜1）のみ書き込む
+ *   （塗りの長さは _progress.css が scale で出す。width は書かない＝スクロールのたびにレイアウトをやり直させない）。
  *   実際の色は _base.css の --progress-fill-color = hsl(var(--stage-hue) var(--stage-saturation) var(--stage-lightness))。
  *   --stage-hue は _base.css 末尾の html[data-story-stage="N"] { --stage-hue: var(--stage-N-hue); } で切り替わり、
  *   同じ --stage-hue が toc.css の --idx-accent／_tutorial.css の --tut-accent 等にも波及する（一元化）。
@@ -37,7 +38,7 @@ export function update(progress: number): void {
     const ratio = Math.min(1, Math.max(0, progress));
 
     bar.hidden = false;
-    fill.style.width = `${(ratio * 100).toFixed(2)}%`;
+    fill.style.setProperty('--progress', ratio.toFixed(4));
 }
 
 // 進捗バーを隠す。

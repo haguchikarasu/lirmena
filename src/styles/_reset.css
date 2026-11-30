@@ -1,0 +1,26 @@
+/* _reset.css — ブラウザ標準の余白を消す。本文・タイトル（index.css）と目次・資料ページ（toc.css）の両方が @import する。
+ *
+ * 層（@layer reset）に入れてある：このサイトのほかの CSS は層に入れていないので、どのセレクタで書いても必ずこの層に勝つ
+ * ＝ここの宣言は「ほかに何も指定が無いときの値」としてだけ働き、読み込みの順やセレクタの強さで部品の指定を潰さない。
+ *
+ * 余白を消すのは、ブラウザ標準で margin か padding を持つ要素だけ（全要素 * には掛けない）。
+ * ここに無い要素を新しく使って、ブラウザ標準の余白が出たら、その部品の CSS で消すのではなくこの一覧に足す。
+ *   - 見出し・段落・引用・図・整形済み・区切り線、リスト（dd は字下げ）、フォームの部品、表のセル
+ *   - dialog と [popover] は、標準の margin: auto と padding を持つ
+ * box-sizing は性質が違う（余白ではなく寸法の数え方で、全要素で同じにしておかないと計算が合わない）ので全要素のまま。
+ */
+@layer reset {
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  body,
+  h1, h2, h3, h4, h5, h6, p, blockquote, figure, pre, hr,
+  ul, ol, menu, dl, dd,
+  fieldset, legend, button, input, select, textarea,
+  th, td,
+  dialog, [popover] {
+    margin: 0;
+    padding: 0;
+  }
+}
