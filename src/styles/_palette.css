@@ -18,10 +18,20 @@
   --ink:            #e8e0d0;                  /* 文字 */
   --ink-dim:        #9a968e;                  /* 弱い文字：補足・日付・ラベル */
   --line:           rgba(255, 255, 255, 0.12); /* 線：区切り・枠 */
+  /* スクロールバーのつまみ（本文＝_layout.css、人物の顔の帯＝_characters.css。どちらも細いバーで、溝は透明）。
+     溝が透明なので、比べる相手は下の地：本文の絵（暗幕つき）の上で 4.4 : 1 以上（Chromium で 4 話を実測。基準は 3 : 1）。
+     白を半透明で重ねているので、地が明るいほど比は下がる＝暗幕を薄くするときは測り直す。
+     ライトの紙（下の [data-paper="light"]）の中にはこの色を使う部品が無いので、そちらの値は置いていない */
+  --scrollbar-thumb: rgba(255, 255, 255, 0.45);
   /* 外へ出る・別タブで開くリンクの印（角を丸めた四角から右上へ出る矢印）。mask の形として使い、色は background-color で付ける。
      線の端と角は丸く、ほかのアイコン（_sheet.css の .ic）と同じ流儀。線幅 2.4/24 は、10px で出したとき約 1px になる太さ
      （.ic の 1.6 のままだと 1px を切って薄くなる）。形はこのサイトのために描いたもの（2026-11-27） */
   --icon-external: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M10 7H6a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-4M11 13l9-9M14 4h6v6'/%3E%3C/svg%3E");
+}
+
+/* コントラストを上げる設定（OS・ブラウザ）では、つまみを不透明の白にする */
+@media (prefers-contrast: more) {
+  :root { --scrollbar-thumb: #fff; }
 }
 
 /* ライトの紙面（要件 06-14「紙面」）。この属性を付けた要素の中だけが明るい紙になる。

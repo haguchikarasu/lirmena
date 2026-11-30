@@ -16,7 +16,13 @@
   gap: 10px;
   overflow-x: auto;
   padding: 14px 14px 10px;
-  scrollbar-width: none;
+  /* 細いスクロールバーを出す＝横に続きがある手がかり（以前は隠していた。右端で顔が切れて見えることだけが手がかりで、
+     顔の境目がちょうど端に来る幅＝シートの 375px・資料ページの 402px では何も無かった）。はみ出していないときと、
+     格子の並び（広い器。overflow: visible）では出ない。スマホでは送っている間だけ出る。
+     細くしてよいのは、送る手段がほかにあるため（ホイール＝characters.ts の _wireWheel、指、顔を選ぶと帯が送られる）。
+     色は _palette.css */
+  scrollbar-width: thin;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 .cv-face {
   flex: none;
