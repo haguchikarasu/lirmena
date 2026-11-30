@@ -84,20 +84,151 @@ describe('3 つの動作', () => {
         expect(openSpy).toHaveBeenCalledWith(`https://social-plugins.line.me/lineit/share?url=${encodeURIComponent(SHARE_URL())}`, ...OPEN_ARGS);
     });
 
-    it('どのボタンも、動作の時点ではシートが先に閉じている', async () => {
+    it('X と LINE は、動作の時点ではシートが先に閉じている', async () => {
         const share = await load();
         share.init();
-        let openAtCall: boolean[] = [];
-        writeText.mockImplementation(() => { openAtCall.push(share.isOpen()); return Promise.resolve(); });
+        const openAtCall: boolean[] = [];
         openSpy.mockImplementation(() => { openAtCall.push(share.isOpen()); return null; });
 
-        for (const kind of ['copy', 'x', 'line']) {
+        for (const kind of ['x', 'line']) {
             share.open();
             expect(share.isOpen()).toBe(true);
             btn(kind).click();
         }
-        expect(openAtCall).toEqual([false, false, false]);
+        expect(openAtCall).toEqual([false, false]);
         expect(share.isOpen()).toBe(false);
+    });
+});
+
+describe('リンクをコピーの知らせ', () => {
+    const status = () => document.getElementById('share-status')!;
+    const toast = () => document.getElementById('share-toast')!;
+    // writeText の結果を待つ（await の続きが走るまで）
+    const settle = () => vi.advanceTimersByTimeAsync(0);
+
+    beforeEach(() => { vi.useFakeTimers(); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it('知らせの 2 つの要素は role="status" で、初めは空。成功の知らせはシートの外にある', async () => {
+        const share = await load();
+        share.init();
+        for (const el of [status(), toast()]) {
+            expect(el.getAttribute('role')).toBe('status');
+            expect(el.textContent).toBe('');
+        }
+        expect(toast().closest('dialog')).toBeNull();
+        expect(status().closest('dialog')!.id).toBe('share-popup');
+        expect(status().closest('button')).toBeNull();
+    });
+
+    it('成功：シートを閉じ、フォーカスが戻った後にページの下へ出し、時間が来たら消す', async () => {
+        const opener = document.createElement('button');
+        document.body.appendChild(opener);
+        const share = await load();
+        share.init();
+        share.open(opener);
+        // 文字が入った時点のフォーカス先を記録する
+        const focusAtSay: (Element | null)[] = [];
+        new MutationObserver(() => { if (toast().textContent) focusAtSay.push(document.activeElement); })
+            .observe(toast(), { childList: true });
+
+        btn('copy').click();
+        expect(share.isOpen()).toBe(true);   // 結果が出るまでは閉じない
+        await settle();
+        expect(share.isOpen()).toBe(false);
+        expect(toast().textContent).toBe('リンクをコピーしました');
+        expect(toast().classList.contains('is-on')).toBe(true);
+        expect(status().textContent).toBe('');
+        expect(focusAtSay).toEqual([opener]);
+
+        await vi.advanceTimersByTimeAsync(2499);
+        expect(toast().textContent).toBe('リンクをコピーしました');
+        await vi.advanceTimersByTimeAsync(1);
+        expect(toast().textContent).toBe('');
+        expect(toast().classList.contains('is-on')).toBe(false);
+    });
+
+    it('失敗：シートは開いたまま、中に出す。ページの下には出さない。閉じると消える', async () => {
+        writeText.mockImplementation(() => Promise.reject(new Error('denied')));
+        const share = await load();
+        share.init();
+        share.open();
+        btn('copy').click();
+        await settle();
+        expect(share.isOpen()).toBe(true);
+        expect(status().textContent).toBe('コピーできませんでした');
+        expect(toast().textContent).toBe('');
+        await vi.advanceTimersByTimeAsync(10000);
+        expect(status().textContent).toBe('コピーできませんでした');   // 時間では消さない
+        share.close();
+        expect(status().textContent).toBe('');
+    });
+
+    it('navigator.clipboard が無い（https でない）ときも失敗として知らせる', async () => {
+        Reflect.deleteProperty(navigator, 'clipboard');
+        const share = await load();
+        share.init();
+        share.open();
+        btn('copy').click();
+        await settle();
+        expect(share.isOpen()).toBe(true);
+        expect(status().textContent).toBe('コピーできませんでした');
+    });
+
+    it('失敗の後にもう一度押して成功すると、閉じて成功を知らせる', async () => {
+        writeText.mockImplementationOnce(() => Promise.reject(new Error('denied')));
+        const share = await load();
+        share.init();
+        share.open();
+        btn('copy').click();
+        await settle();
+        btn('copy').click();
+        await settle();
+        expect(share.isOpen()).toBe(false);
+        expect(status().textContent).toBe('');
+        expect(toast().textContent).toBe('リンクをコピーしました');
+    });
+
+    it('同じ文言が続くときは、末尾に改行しない空白を足して違う文字列にする', async () => {
+        const share = await load();
+        share.init();
+        const said: string[] = [];
+        for (let i = 0; i < 3; i++) {
+            share.open();
+            btn('copy').click();
+            await settle();
+            said.push(toast().textContent ?? '');
+        }
+        expect(said).toEqual(['リンクをコピーしました', 'リンクをコピーしました\u00A0', 'リンクをコピーしました']);
+    });
+
+    it('続けて成功したときは、消す時間を数え直す', async () => {
+        const share = await load();
+        share.init();
+        share.open();
+        btn('copy').click();
+        await settle();
+        await vi.advanceTimersByTimeAsync(2000);
+        share.open();
+        btn('copy').click();
+        await settle();
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(toast().classList.contains('is-on')).toBe(true);   // 1 回目の時間（2500）では消えない
+        await vi.advanceTimersByTimeAsync(500);
+        expect(toast().textContent).toBe('');
+    });
+
+    it('結果を待つ間に読者がシートを閉じていたら、失敗もページの下に出す', async () => {
+        let reject!: (e: Error) => void;
+        writeText.mockImplementation(() => new Promise((_, rej) => { reject = rej; }));
+        const share = await load();
+        share.init();
+        share.open();
+        btn('copy').click();
+        share.close();
+        reject(new Error('denied'));
+        await settle();
+        expect(toast().textContent).toBe('コピーできませんでした');
     });
 });
 
