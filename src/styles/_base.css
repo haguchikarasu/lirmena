@@ -154,13 +154,15 @@
      本ファイル末尾のセレクタ群が実際の切り替えを担う。 */
   --stage-hue: var(--stage-1-hue);
 
-  /* 進捗バー塗り色専用の彩度・明度（画面上端 3px 高の細い線なので明るすぎない深色に）。
-     目次・チュートリアルは自分の彩度・明度を _tutorial.css / toc.css に持つ。 */
-  --stage-saturation: 40%;
-  --stage-lightness: 50%;
+  /* 進捗バー塗り色の彩度・明度。目次のアクセント（toc.css の --idx-accent＝彩度 91%・明度 --idx-accent-l）と同じ値にする
+     （2026-12-01〜。それまでは彩度 40%・明度 50% の深い色で、バーがあることに気づきにくかった）。
+     明度は目次と同じく stage 3〜5 で持ち上げる（本ファイル末尾のセレクタ）。目次は本ファイルを読まないので値は 2 か所にあり、
+     一致は src/html-contract.test.ts が見る。チュートリアルは自分の彩度・明度を _tutorial.css に持つ。 */
+  --stage-accent-s: 91%;
+  --stage-accent-l: 57%;
 
   /* 進捗バー塗り色の解決変数。--stage-hue の切替に自動追従（_progress.css 側の分岐は不要）。 */
-  --progress-fill-color: hsl(var(--stage-hue) var(--stage-saturation) var(--stage-lightness));
+  --progress-fill-color: hsl(var(--stage-hue) var(--stage-accent-s) var(--stage-accent-l));
 }
 
 /* スマホは天地余白を詰める（上下 2% ずつ＝高さ 96%）。詳細度 (0,1,1) で :root (0,1,0) に勝つ。
@@ -176,9 +178,9 @@ html[data-device="sp"] {
    このセレクタは _tutorial.css・toc.css の派生変数（--tut-accent／--idx-accent 等）にも波及する。 */
 html[data-story-stage="1"] { --stage-hue: var(--stage-1-hue); }
 html[data-story-stage="2"] { --stage-hue: var(--stage-2-hue); }
-html[data-story-stage="3"] { --stage-hue: var(--stage-3-hue); }
-html[data-story-stage="4"] { --stage-hue: var(--stage-4-hue); }
-html[data-story-stage="5"] { --stage-hue: var(--stage-5-hue); }
+html[data-story-stage="3"] { --stage-hue: var(--stage-3-hue); --stage-accent-l: 68%; }
+html[data-story-stage="4"] { --stage-hue: var(--stage-4-hue); --stage-accent-l: 68%; }
+html[data-story-stage="5"] { --stage-hue: var(--stage-5-hue); --stage-accent-l: 70%; }
 
 /* あとがきモード（body[data-kind="afterword"]）：stage 別キーカラーを使わず白系固定に切り替える。
    目的：vol N 巻末 sec 読了 → あとがきへ遷移 で computeStoryStage が stage N+1 を返し、
@@ -186,14 +188,14 @@ html[data-story-stage="5"] { --stage-hue: var(--stage-5-hue); }
    巻の余韻を保つ。data-story-stage（<html> 側）と localStorage 'lirmena.storyStage' は真の stage を
    保持し続ける（次回目次・次巻本文の FOUC 対策として必要）。ここではあとがきページの見た目だけを
    グレースケールに落とす。
-   ● 【設計注記】--stage-saturation や --tut-s を body 上で上書きしても、参照側の --progress-fill-color /
+   ● 【設計注記】--stage-accent-s や --tut-s を body 上で上書きしても、参照側の --progress-fill-color /
      --tut-accent は :root で hsl(var(...)) として宣言されているため、その中の var() は :root スコープで
      substitution される（CSS Custom Properties Level 1 のカスケード仕様）。したがって body での基底変数
      上書きは効かない。合成後の --progress-fill-color / --tut-accent / --tut-accent-ink を直接上書きする
      必要がある。 */
 body[data-kind="afterword"] {
-  /* 進捗バー：無彩色の明色（画面上端 3px の細線） */
-  --progress-fill-color: hsl(0 0% 70%);
+  /* 進捗バー：無彩色の明色（画面上端 3px の細線）。本文の文字色 #e8e0d0 に近い明るさ */
+  --progress-fill-color: hsl(0 0% 88%);
   /* チュートリアル：本文の文字色 #e8e0d0 に近い明色。ボタン上文字は既存の暗色を保つ */
   --tut-accent:     hsl(0 0% 78%);
   --tut-accent-ink: hsl(0 0% 10%);

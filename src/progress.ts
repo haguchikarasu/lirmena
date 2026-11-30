@@ -13,7 +13,8 @@
  * 塗り色:
  *   進捗バーの塗り色は CSS 側で解決する（当モジュールは触らない）。update() は #progress-fill の --progress（0〜1）のみ書き込む
  *   （塗りの長さは _progress.css が scale で出す。width は書かない＝スクロールのたびにレイアウトをやり直させない）。
- *   実際の色は _base.css の --progress-fill-color = hsl(var(--stage-hue) var(--stage-saturation) var(--stage-lightness))。
+ *   実際の色は _base.css の --progress-fill-color = hsl(var(--stage-hue) var(--stage-accent-s) var(--stage-accent-l))
+ *   （目次のアクセントと同じ彩度・明度）。
  *   --stage-hue は _base.css 末尾の html[data-story-stage="N"] { --stage-hue: var(--stage-N-hue); } で切り替わり、
  *   同じ --stage-hue が toc.css の --idx-accent／_tutorial.css の --tut-accent 等にも波及する（一元化）。
  *   stage の算出は volumes.ts の computeStoryStage、DOM 属性 <html data-story-stage> の付与は main.ts / src/index.ts、

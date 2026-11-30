@@ -514,3 +514,27 @@ describe('CSS の書き方の契約：余白のリセット', () => {
         expect(layered).toEqual(['src/styles/_reset.css']);
     });
 });
+
+describe('CSS の値の写し：進捗バーの色は目次のアクセントと同じ', () => {
+    // 進捗バー（_base.css の --progress-fill-color）は、目次のアクセント（toc.css の --idx-accent）と同じ彩度・明度で出す。
+    // 目次は _base.css を読まないので値は 2 か所にある＝ここで一致を見る
+    const base = read('src/styles/_base.css');
+    const toc = read('src/styles/toc.css');
+    /** 既定の明度と、stage 3〜5 で上書きする明度（[既定, 3, 4, 5]） */
+    const lightness = (css: string, name: string): string[] => [
+        new RegExp(`^\\s*${name}:\\s*([\\d.]+%);`, 'm').exec(css)?.[1] ?? '既定が無い',
+        ...[3, 4, 5].map(n => new RegExp(`data-story-stage="${n}"\\][^}]*${name}:\\s*([\\d.]+%)`).exec(css)?.[1] ?? `stage ${n} が無い`),
+    ];
+
+    it('明度が、既定と stage 3〜5 の上書きまで一致する', () => {
+        expect(lightness(toc, '--idx-accent-l')).toEqual(['57%', '68%', '68%', '70%']);
+        expect(lightness(base, '--stage-accent-l')).toEqual(lightness(toc, '--idx-accent-l'));
+    });
+
+    it('彩度が一致し、進捗バーはその彩度・明度で色を作る', () => {
+        const tocS = /--idx-accent:\s*hsl\(var\(--stage-hue\) ([\d.]+%) var\(--idx-accent-l\)\)/.exec(toc)?.[1];
+        expect(tocS).toBe('91%');
+        expect(/--stage-accent-s:\s*([\d.]+%)/.exec(base)?.[1]).toBe(tocS);
+        expect(base).toContain('--progress-fill-color: hsl(var(--stage-hue) var(--stage-accent-s) var(--stage-accent-l));');
+    });
+});

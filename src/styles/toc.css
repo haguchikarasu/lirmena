@@ -19,7 +19,7 @@
 
   /* 目次アクセント明度（既定 stage 1/2 の 57%）。stage 3/4/5 は下の切替セレクタで持ち上げる。 */
   --idx-accent-l: 57%;
-  --idx-accent:   hsl(var(--stage-hue) 91% var(--idx-accent-l));
+  --idx-accent:   hsl(var(--stage-hue) 91% var(--idx-accent-l));   /* 本文の進捗バー（_base.css の --stage-accent-s／-l）も同じ値。変えたら両方 */
 
   /* ---- 物語進行段階（stage）別キーカラー：色相変数（唯一の真実源） ----
      目次ページ独立方針のため _base.css の同ブロックをここに複製している（目次は toc.css のみを読み込むため）。
