@@ -26,7 +26,8 @@
 }
 .cv-face {
   flex: none;
-  width: 64px;
+  /* 幅は顔の丸（64px）。文字が大きいときは名前に合わせて広げる（4rem は既定の 16px で 64px と同じ） */
+  width: max(64px, 4rem);
   padding: 0;
   border: none;
   background: none;
@@ -42,12 +43,13 @@
   box-sizing: border-box;
   width: 64px;
   height: 64px;
+  margin-inline: auto;   /* ボタンが丸より広いとき（文字が大きいとき）は中央に置く */
   object-fit: cover;
   border: 2px solid transparent;
   border-radius: 50%;
   background: #fafafa;
   color: #555;
-  font-size: 22px;
+  font-size: 1.375rem;
   /* 選んでいない顔は少し沈める */
   filter: brightness(0.72) saturate(0.85);
   scale: 1;   /* 選んだ顔は少し大きくする（下の aria-pressed="true"）。基準は等倍 */
@@ -58,7 +60,7 @@
   .cv-face img,
   .cv-face-initial { transition: border-color 0.2s, scale 0.2s, filter 0.2s; }
 }
-.cv-face-name { display: block; margin-top: 4px; font-size: 11px; white-space: nowrap; }
+.cv-face-name { display: block; margin-top: 4px; font-size: 0.6875rem; white-space: nowrap; }
 .cv-face-name rt { font-size: 0.6em; }
 .cv-face[aria-pressed="true"] { color: var(--sheet-text); }
 .cv-face[aria-pressed="true"] img,
@@ -89,11 +91,11 @@
   -webkit-user-drag: none;
 }
 .cv-text { min-width: 0; }
-.cv-name { margin: 4px 0 10px; font-size: 22px; font-weight: 500; letter-spacing: 0.14em; }
+.cv-name { margin: 4px 0 10px; font-size: 1.375rem; font-weight: 500; letter-spacing: 0.14em; }
 .cv-name rt { font-size: 0.45em; letter-spacing: 0.05em; }
-.cv-desc { margin: 0; font-size: 14px; line-height: 2; color: #d6d0c4; }
+.cv-desc { margin: 0; font-size: 0.875rem; line-height: 2; color: #d6d0c4; }
 .cv-desc rt { font-size: 0.5em; }
-.cv-empty { grid-column: 1 / -1; margin: 1.5rem 0; color: var(--sheet-dim, #9a968e); font-size: 14px; text-align: center; }
+.cv-empty { grid-column: 1 / -1; margin: 1.5rem 0; color: var(--sheet-dim, #9a968e); font-size: 0.875rem; text-align: center; }
 /* 巻の選択（characters.ts の冒頭）：顔の帯のすぐ下に小さく。主は最新の巻なので目立たせない。
    字は小さいまま、押せる広さ（高さ 34px・幅 48px 以上）と間をとる＝指で隣の巻を押し違えない */
 .cv-vols { display: flex; align-items: center; gap: 8px; padding: 0 14px 8px; color: var(--sheet-dim, #9a968e); }
@@ -108,7 +110,7 @@
   background: rgba(255, 255, 255, 0.05);
   color: inherit;
   font: inherit;
-  font-size: 12px;
+  font-size: 0.75rem;
   cursor: pointer;
 }
 .cv-vol:hover { color: var(--sheet-text); }
@@ -131,7 +133,7 @@
   }
   /* 足りないときは絵が縮む（顔の帯を押し出さない） */
   [data-cv-fill] .cv-portrait { flex: 1 1 0; min-height: 0; height: auto; aspect-ratio: auto; border-radius: 14px; }
-  [data-cv-fill] .cv-name { margin: 2px 0 4px; font-size: 24px; }
+  [data-cv-fill] .cv-name { margin: 2px 0 4px; font-size: 1.5rem; }
   /* 名前と紹介文：文が長い・文字が大きい設定でも顔の帯を押し出さないよう、高さの上限を決めてその中でスクロールさせる */
   [data-cv-fill] .cv-text { flex: none; max-height: 40%; overflow-y: auto; overscroll-behavior: contain; }
   [data-cv-fill] .cv-faces {
@@ -141,7 +143,7 @@
     border-top: 1px solid var(--sheet-line, rgba(255, 255, 255, 0.12));
     background: rgba(10, 10, 10, 0.92);
   }
-  [data-cv-fill] .cv-face { width: 56px; }
+  [data-cv-fill] .cv-face { width: max(56px, 3.5rem); }   /* 3.5rem は文字が大きいときの分（既定では 56px と同じ） */
   [data-cv-fill] .cv-face img,
   [data-cv-fill] .cv-face-initial { width: 56px; height: 56px; }
   /* 巻の選択は顔の帯のさらに下（同じ地）。下端の余白（safe-area）はこちらが持つ */
@@ -157,7 +159,7 @@
 /* ----- 広い器（資料ページの PC）：左に顔の格子、右に大きな詳細 ----- */
 @container (min-width: 720px) {
   .cv { grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr); align-items: start; gap: 18px 36px; }
-  .cv-faces { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 18px 14px; overflow: visible; padding: 0; }
+  .cv-faces { display: grid; grid-template-columns: repeat(auto-fill, minmax(max(104px, 6.5rem), 1fr));   /* 6.5rem は文字が大きいときの分（既定では 104px と同じ） */ gap: 18px 14px; overflow: visible; padding: 0; }
   .cv-face { width: auto; }
   /* 左の列に 顔の格子 → 巻の選択、右の列に詳細（2 行にまたがる）。2 行目が余りを取る＝格子と選択の間が空かない */
   .cv-faces { grid-column: 1; grid-row: 1; }
@@ -165,9 +167,9 @@
   .cv-detail { grid-column: 2; grid-row: 1 / span 2; }
   .cv-face img,
   .cv-face-initial { width: 100%; height: auto; aspect-ratio: 1; border-radius: 14px; }
-  .cv-face-name { font-size: 13px; }
+  .cv-face-name { font-size: 0.8125rem; }
   .cv-detail { grid-template-columns: 52% 1fr; padding: 0; position: sticky; top: var(--cv-sticky-top, 96px); }
   .cv-portrait { border-radius: 14px; }
-  .cv-name { margin-top: 12px; font-size: 30px; }
-  .cv-desc { font-size: 15px; }
+  .cv-name { margin-top: 12px; font-size: 1.875rem; }
+  .cv-desc { font-size: 0.9375rem; }
 }

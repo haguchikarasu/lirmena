@@ -289,6 +289,61 @@ describe('CSS の書き方の契約（src/styles）', () => {
     });
 });
 
+/** 文字の大きさを決める宣言（font-size・font の一括指定・文字サイズ用の変数）のうち、根の文字サイズに
+ *  ついて行かない値（px、または rem・em・% を含まない値）を「セレクタ { 宣言 }」で返す。
+ *  inherit などのキーワードと var() は対象外（参照先の変数を別に見る） */
+function fixedFontSizes(css: string): string[] {
+    const found: string[] = [];
+    for (const r of rulesOf(css)) {
+        for (const m of r.body.matchAll(/(?:^|[;\s])(font-size|font|--font-size[\w-]*|--fs-[\w-]+)\s*:\s*([^;]+)/g)) {
+            const value = m[2].trim();
+            // font の一括指定は「大きさ/行の高さ」より前だけを見る（行の高さは単位なしの数）
+            const size = m[1] === 'font' ? value.split('/')[0] : value;
+            if (/^(inherit|initial|unset|revert|smaller|larger)$/.test(size) || /^var\(/.test(size)) continue;
+            if (/\dpx\b/.test(size) || !/\d(rem|em|%)/.test(size)) found.push(`${r.selectors.join(', ')} { ${m[1]}: ${value} }`);
+        }
+    }
+    return found;
+}
+
+/** html・:root だけを相手にした規則にある font-size の値 */
+function rootFontSizes(css: string): string[] {
+    return rulesOf(css).filter(r => r.selectors.some(s => /^(html|:root)$/.test(s)))
+        .flatMap(r => [...r.body.matchAll(/(?:^|[;\s])font-size\s*:\s*([^;]+)/g)].map(m => m[1].trim()));
+}
+
+/* 文字の大きさは、ブラウザの既定の文字サイズ（根の文字サイズ）について行く（architecture.md「文字の大きさ」）。
+   px で止めてよいのは、字を図形として使っている所だけ */
+describe('CSS の書き方の契約（src/styles）：文字の大きさ', () => {
+    /** 字を図形として使っていて、入れ物の大きさが px で決まっている所（読み上げからは隠すか、名前を別に持つ） */
+    const GLYPHS = [
+        '.idx-hero-nav { font: 26px/1 serif }',                          // 表紙の送りボタンの ‹ ›（丸 52px の中）
+        '.share-logo { font: 700 18px/1 system-ui, sans-serif }',        // 共有のロゴ 𝕏（丸 44px の中）
+        '.share-logo--line { font-size: 11px }',                         // 共有のロゴ LINE（同上）
+        '#idx-hero-rule { font-size: 1.5cqh }',                          // 表紙の飾り罫の印（表紙の高さに比例）
+    ];
+
+    it('検出器が、px の font-size・font・文字サイズ用の変数を拾い、rem と inherit は拾わない', () => {
+        expect(fixedFontSizes('a{font-size:14px} b{font: 700 11px/1.3 serif} c{--fs-s: 15.4px} d{font-size: min(11px, 5cqi)} e{font-size:2cqh}'))
+            .toEqual(['a { font-size: 14px }', 'b { font: 700 11px/1.3 serif }', 'c { --fs-s: 15.4px }', 'd { font-size: min(11px, 5cqi) }', 'e { font-size: 2cqh }']);
+        expect(fixedFontSizes('a{font-size:0.875rem} b{font: inherit; font-size: 0.5em} c{font: 700 0.7rem/1.3 serif} d{font-size: var(--x)} e{font-size: min(0.7rem, 5cqi)} /* font-size: 9px */'))
+            .toEqual([]);
+    });
+
+    it('検出器が、html・:root の font-size を拾う', () => {
+        expect(rootFontSizes('html, body { font-size: 16px } :root { --font-size: 1rem } body { font-size: 1rem }')).toEqual(['16px']);
+        expect(rootFontSizes(':root{font-size:100%}')).toEqual(['100%']);
+    });
+
+    it('文字の大きさに px が無い（図形として使う字だけが例外）', () => {
+        expect(cssFiles().flatMap(f => fixedFontSizes(read(f))).sort()).toEqual([...GLYPHS].sort());
+    });
+
+    it.each(cssFiles())('%s は html・:root に font-size を置かない', (file) => {
+        expect(rootFontSizes(read(file))).toEqual([]);
+    });
+});
+
 /** 規則を { セレクタの並び, 宣言 } で返す（コメントは除く。@media の中の規則も 1 段だけ拾う） */
 function rulesOf(css: string): { selectors: string[]; body: string }[] {
     const src = css.replace(/\/\*[\s\S]*?\*\//g, '');

@@ -115,7 +115,9 @@
 
 /* メディア帯（図解 + 立ち絵）— 図解と立ち絵は必ず横並び or 縦積みで、重ならない */
 .tutorial-media {
-  flex: 1 1 auto;              /* 余白を吸収して図解を縦中央に置く（高さ固定時） */
+  flex: 1 0 auto;              /* 余白を吸収して図解を縦中央に置く（高さ固定時）。縮めない（下の min-height） */
+  min-height: 194px;           /* 立ち絵の高さ（142px × 4/3）＋下の 4px。文字が大きくてカードが画面の高さで頭打ちに
+                                  なっても、立ち絵が上の説明文に重ならない（はみ出す分はカードの中のスクロールに回る） */
   position: relative;         /* 立ち絵（絶対配置）の基準 */
   display: flex;
   align-items: center;
@@ -298,7 +300,7 @@ html[data-writing-mode="horizontal"] .fig-arrow::after  { bottom: -1px; transfor
 
 /* スマホ: カードを絞り、メディア帯は縦積み、立ち絵は小さく、本文・見出しを一段小さく */
 html[data-device="sp"] #tutorial-popup { width: min(100% - 48px, 400px); padding: 22px 18px 14px; }
-html[data-device="sp"] .tutorial-media { flex-direction: column; gap: 14px; }
+html[data-device="sp"] .tutorial-media { flex-direction: column; gap: 14px; min-height: 119px; }   /* 立ち絵 86px × 4/3 ＋ 4px */
 html[data-device="sp"] .tutorial-guide { width: 86px; }
 html[data-device="sp"] .tutorial-guide--foll { width: 75px; }
 html[data-device="sp"] .tutorial-title { font-size: 1.16rem; }

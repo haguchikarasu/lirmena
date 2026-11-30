@@ -66,13 +66,15 @@ body[data-world="glossary"]::before { background-image: url("/img/tile-glossary.
 #wp-back:focus-visible .ic { outline: 2px solid var(--sheet-accent); outline-offset: 2px; border-radius: 4px; }
 #wp-mark {
   font-family: serif;
-  font-size: 15px;
+  font-size: 0.9375rem;
   letter-spacing: 0.2em;
   color: var(--sheet-accent);
   text-shadow: 0 0 10px hsl(var(--stage-hue) 91% 57% / 0.5);
 }
 /* dev 札は toc.css（fixed で右上。帯の並びには入らない） */
-#wp-tabs { display: flex; gap: 2px; min-width: 0; }
+/* 文字が大きくて 3 つが幅に入らないときは、タブの列を横に送れる（既定の文字サイズでは、はみ出さないので何も出ない） */
+#wp-tabs { display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
+.wp-tab { flex: none; }
 /* タブの見た目はシートのタブ（_sheet.css の .sheet-tab）と同じ。こちらはページ間のリンクなので、印は aria-current */
 .wp-tab {
   display: flex;
@@ -81,7 +83,7 @@ body[data-world="glossary"]::before { background-image: url("/img/tile-glossary.
   padding: 14px 12px 12px;
   border-bottom: 2px solid transparent;
   color: var(--sheet-dim);
-  font-size: 14px;
+  font-size: 0.875rem;
   letter-spacing: 0.1em;
   text-decoration: none;
   white-space: nowrap;

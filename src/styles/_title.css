@@ -22,7 +22,11 @@
   --buttons-y:               60cqh;  /* ボタン3つの縦位置（上端アンカー。ここから下へ縦積み）。cqh＝#title-screen の高さの 1%。
                                         画面が低くて更新履歴に届くときは、この値より上へ押し上げられる（下の #title-screen-nav） */
   --buttons-changelog-gap:   0.75rem; /* 押し上げたときに残すボタン群と更新履歴エリアの最小間隔 */
-  --changelog-y:             83%;    /* 更新履歴エリアの上端の縦位置（上端アンカー） */
+  /* 更新履歴エリアの上端の縦位置（上端アンカー）。基準は 83%。ブラウザの文字サイズが既定（16px）より大きいときは、
+     大きくなった分に比例して上へ広げる（版種別スイッチと余白が太って、履歴の行の取り分が 0 になるのを防ぐ。
+     2 倍で 1〜3 行が見える）。広げる量は画面の高さの 15% まで（低い画面でボタン群の場所を取りすぎない）。
+     既定の 16px では引く量が 0 で、83% のまま */
+  --changelog-y:             calc(83% - clamp(0px, (1rem - 16px) * 8, 15svh));
   --changelog-margin-bottom: 1rem;   /* 更新履歴エリアの下側マージン（画面下端からの距離）。
                                         高さは --changelog-y からこのマージンまでの差で自動決定（下げるほど縮む） */
 }
@@ -55,7 +59,9 @@
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 1.5rem;
+  /* ボタンの間は 24px まで（文字が大きいときに間まで広げると、ボタン群が題名に届く。既定の 16px では 1.5rem＝24px） */
+  --nav-gap: min(1.5rem, 24px);
+  gap: var(--nav-gap);
   pointer-events: none;   /* 箱はタイトル上まで覆うので、ボタン以外ではタップを通す */
 }
 
@@ -63,7 +69,7 @@
   content: '';
   flex: 0 1 var(--buttons-y);
   min-height: 0;
-  margin-bottom: -1.5rem;   /* 余白とボタンの間に gap が入る分を打ち消す＝ボタン上端がちょうど --buttons-y */
+  margin-bottom: calc(-1 * var(--nav-gap));   /* 余白とボタンの間に gap が入る分を打ち消す＝ボタン上端がちょうど --buttons-y */
 }
 
 #title-screen-nav > * {
@@ -206,7 +212,9 @@
   left: 50%;
   transform: translate(-50%, -50%);
   width: 100%;
-  font-size: 3rem;
+  /* 3rem。ただし画面の幅の 15% まで（文字が大きいとき、スマホの幅で題名が何行にも折れてボタンに届くのを防ぐ。
+     既定の 16px では幅 320px 以上で 3rem のまま。cqw は #title-screen の幅の 1%） */
+  font-size: min(3rem, 15cqw);
   font-weight: normal;
   letter-spacing: 0.25em;
   text-align: center;

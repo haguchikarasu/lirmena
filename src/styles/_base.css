@@ -5,35 +5,29 @@
    --font-size / --font-family / --paragraph-margin / --paragraph-indent / --font-weight は
    settings.ts が document.documentElement.style.setProperty() で切り替える。
    （--paragraph-margin と --paragraph-indent は排他なので必ずセットで書かれる）
-   --font-size-sm/md/lg・--line-length・--body-margin は「解決層」の変数。
+   --font-size-sm/md/lg・--body-margin は「解決層」の変数。
    PC/スマホ×書字方向の組合せに応じて下の 4 組セレクタが「プリセット層」の生値を流し込む。
    端末カテゴリの真実源は <html data-device>（device.ts が反映）。書字方向は <html data-writing-mode>（settings.ts が反映）。
 =================================================== */
 :root {
   /* === プリセット層（生値・後で数値を調整するときはここだけ触る） ===
-     文字サイズ 6 値（PC/スマホ × 大中小）／本文帯幅 max 4 値・帯マージン 4 値（PC/スマホ × 縦書き/横書き）。
-     縦書きの帯マージンは 0、横書きは 27px＝1.5文字相当。
-     PC の本文帯幅は「文字サイズ小のとき一行42文字」を基準に調整（テキスト実効長 698px＝42.3文字。
-     縦書きは max-inline-size から padding-top/bottom 1em×2＝32px と横スクロールバー 10px が引かれるため 740px、
-     横書きは縦スクロールバー 10px のみ引かれる（帯マージン 27px×2 と padding-inline が相殺）ため 708px）。
-     スマホの本文帯幅は端末の画面高/幅で実効長が頭打ちされるため 756px 据え置き（実機で 42 文字前後になる）。 */
-  --font-size-pc-sm: 15.4px;
-  --font-size-pc-md: 17.5px;
-  --font-size-pc-lg: 20.125px;
-  --font-size-sp-sm: 15.4px;
-  --font-size-sp-md: 17.5px;
-  --font-size-sp-lg: 20.125px;
+     文字サイズは rem で持つ＝ブラウザの既定の文字サイズについて行く（design/architecture.md「文字の大きさ」）。
+     既定の 16px では 15.4／17.5／20.125px（スマホ横書きは 12.32／14／16.1px）で、下の説明の px はこの既定での値。
+     文字サイズ 6 値（PC/スマホ × 大中小）／帯マージン 4 値（PC/スマホ × 縦書き/横書き）。
+     縦書きの帯マージンは 0、横書きは 27px＝1.5文字相当（px のまま＝文字サイズに連動しない）。
+     行の長さに px の上限は無い（下の --line-max-chars。以前は 770・780px の上限があった） */
+  --font-size-pc-sm: 0.9625rem;
+  --font-size-pc-md: 1.09375rem;
+  --font-size-pc-lg: 1.2578125rem;
+  --font-size-sp-sm: 0.9625rem;
+  --font-size-sp-md: 1.09375rem;
+  --font-size-sp-lg: 1.2578125rem;
   /* スマホ横書き専用フォント（縦書きスマホより小さくして一行の文字数を増やす）。
      中は「375px 幅端末の本文エリア 321px で一行25文字」基準（321 ÷ (25×1.1) ≒ 11.67px）。
      小・大は中と同じ比率（0.667）で縮小し大小順序を維持。実機幅が異なれば文字数が前後するので要実機調整。 */
-  --font-size-sp-h-sm: 12.32px;
-  --font-size-sp-h-md: 14px;
-  --font-size-sp-h-lg: 16.1px;
-
-  --line-length-pc-vertical:   770px;
-  --line-length-pc-horizontal: 780px;
-  --line-length-sp-vertical:   770px;
-  --line-length-sp-horizontal: 780px;
+  --font-size-sp-h-sm: 0.77rem;
+  --font-size-sp-h-md: 0.875rem;
+  --font-size-sp-h-lg: 1.00625rem;
 
   --body-margin-pc-vertical:    0px;
   --body-margin-pc-horizontal: 27px;
@@ -47,8 +41,18 @@
   --font-size-lg: var(--font-size-pc-lg);
   --font-size: var(--font-size-md);
 
-  --line-length: var(--line-length-pc-horizontal);
   --body-margin: var(--body-margin-pc-horizontal);
+
+  /* 1 行の文字数の上限（要件 06-6）：縦書き 42 文字・横書き 40 文字。行の長さの決め方は、書字方向・端末を問わず 1 つ：
+     (1) 書字方向の最大の長さは、画面の大きさと規定の余白で決まる（縦書き＝--story-height、横書き＝窓の幅と --body-margin）。
+     (2) その長さに字を詰めると上限の文字数を超えるときは、ちょうど上限の文字数になるまで行を短くする（余白は両側に均等に増える）。
+     PC の横書きは窓の幅に余裕があるので、文字サイズを変えても 40 文字のまま、行の長さが伸び縮みする。
+     使うのは _layout.css の #main-container（max-inline-size）。縦書きの値は下の html[data-writing-mode="vertical"]。
+     --line-cap-pad は、本文帯のうち字が使えない分：横書きは縦スクロールバー 10px、縦書きはそれに上下の padding
+     （1em ずつ。#main-container の字の大きさ＝1rem）を足す。スクロールバーが場所を取らない端末では 10px 余るが、
+     1 文字分（いちばん小さい本文で約 13.5px）に届かないので、上限を超えない */
+  --line-max-chars: 40;
+  --line-cap-pad: 10px;
 
   /* フォントファミリー（settings.ts が --font-family を切り替える） */
   --font-family-serif: serif;
@@ -195,14 +199,13 @@ body[data-kind="afterword"] {
   --tut-accent-ink: hsl(0 0% 10%);
 }
 
-/* === 解決層：4 通りの組合せで --font-size-sm/md/lg, --line-length, --body-margin を上書き ===
+/* === 解決層：4 通りの組合せで --font-size-sm/md/lg, --body-margin を上書き ===
    セレクタ詳細度 (0,2,1) は :root の (0,1,0) より強い。片方の属性しか付いていない初期状態は :root の値でフォールバック。 */
 
 html[data-device="pc"][data-writing-mode="vertical"] {
   --font-size-sm: var(--font-size-pc-sm);
   --font-size-md: var(--font-size-pc-md);
   --font-size-lg: var(--font-size-pc-lg);
-  --line-length: var(--line-length-pc-vertical);
   --body-margin: var(--body-margin-pc-vertical);
 }
 
@@ -210,7 +213,6 @@ html[data-device="pc"][data-writing-mode="horizontal"] {
   --font-size-sm: var(--font-size-pc-sm);
   --font-size-md: var(--font-size-pc-md);
   --font-size-lg: var(--font-size-pc-lg);
-  --line-length: var(--line-length-pc-horizontal);
   --body-margin: var(--body-margin-pc-horizontal);
 }
 
@@ -218,7 +220,6 @@ html[data-device="sp"][data-writing-mode="vertical"] {
   --font-size-sm: var(--font-size-sp-sm);
   --font-size-md: var(--font-size-sp-md);
   --font-size-lg: var(--font-size-sp-lg);
-  --line-length: var(--line-length-sp-vertical);
   --body-margin: var(--body-margin-sp-vertical);
 }
 
@@ -226,7 +227,6 @@ html[data-device="sp"][data-writing-mode="horizontal"] {
   --font-size-sm: var(--font-size-sp-h-sm);
   --font-size-md: var(--font-size-sp-h-md);
   --font-size-lg: var(--font-size-sp-h-lg);
-  --line-length: var(--line-length-sp-horizontal);
   --body-margin: var(--body-margin-sp-horizontal);
 }
 
@@ -234,6 +234,8 @@ html[data-device="sp"][data-writing-mode="horizontal"] {
    既定（:root）は横書き horizontal-tb なので、明示的に縦書きが選ばれたときだけここで上書きする。 */
 html[data-writing-mode="vertical"] {
   --writing-mode: vertical-rl;
+  --line-max-chars: 42;
+  --line-cap-pad: calc(2rem + 10px);
 }
 
 
@@ -255,7 +257,6 @@ html, body {
   background: var(--theme-color);  /* --ground（_palette.css）。meta theme-color・FOUC 先付け・manifest と同値（07-ogp.md） */
   color: var(--ink);
   font-family: var(--font-family);
-  font-size: 16px;
 }
 
 /* 本文ページの読書エリア（#main-container）を中央寄せする flex コンテナ。本ファイルを読むのは本文/タイトルページ（index.css 経由）だけで、目次は独立の toc.css なので影響しない。

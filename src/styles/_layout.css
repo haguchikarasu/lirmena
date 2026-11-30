@@ -9,10 +9,12 @@
   writing-mode: var(--writing-mode);
   width: 100%;
   max-width: var(--scene-max-w);   /* 物理横上限（背景に対する座り。縦書きで有効。横書きでは通常 max-inline-size が勝つ） */
-  /* 本文帯の inline 軸上限（本文max + 2×マージン）。縦書きなら縦方向、横書きなら横方向に効く。
-     ウィンドウがこれ未満なら inline-size:100% で全幅、これ以上なら本文が --line-length で頭打ちして
-     残りの inline 空間が margin-inline:auto 経由で両端マージンへ回る（要件：max到達時にマージン部分が拡張）。 */
-  max-inline-size: calc(var(--line-length) + 2 * var(--body-margin));
+  /* 本文帯の inline 軸上限（1 行の文字数の上限ぶん + 2×マージン）。縦書きなら縦方向、横書きなら横方向に効く。
+     画面で決まる長さ（縦書き＝下の height、横書き＝width: 100%）がこれ未満ならその長さいっぱい、これ以上なら
+     本文がここで頭打ちして、残りの空間が両端の余白へ回る（要件 06-6。変数は _base.css の --line-max-chars）。
+     1 文字の送りは 字幅 1 ＋ 字間 0.1（--body-letter-spacing: 0.1em）＝ 1.1 × 本文の文字サイズ（--font-size は rem の長さ）。
+     縦書きではこれが高さの上限になり、body の中央寄せで上下の余白が増える */
+  max-inline-size: calc(var(--line-max-chars) * 1.1 * var(--font-size) + var(--line-cap-pad) + 2 * var(--body-margin));
   /* 天地余白（縦書き）。単位は vh ではなく svh＝「ブラウザ UI（アドレスバー・ツールバー）が出ている状態」
      の最小ビューポート高さ。vh は逆に「UI が全部隠れた状態」の高さを指すので、上下にバーを持つモバイル
      ブラウザ（Edge・Brave 等）では 90vh が可視領域より高くなり、body の flex 中央寄せごと上下へはみ出して
@@ -277,10 +279,10 @@ html[data-writing-mode="vertical"] #btn-share-heading {
   /* 字間は本文の font-size を基準に解決させる（親 #main-container で解決すると既定 16px 基準の値が
      そのまま継承され、--font-size 基準で計算される字下げ（p.indent の text-indent）と 1 文字分が食い違う）。 */
   letter-spacing: var(--body-letter-spacing);
-  /* 本文表示エリア（本文 + 行長方向マージン）は親 #main-container の max-inline-size（--line-length + 2×--body-margin）で頭打ち。
+  /* 本文表示エリア（本文 + 行長方向マージン）は親 #main-container の max-inline-size（1 行の文字数の上限ぶん + 2×--body-margin）で頭打ち。
      ここでは #scene-content 自体を親フル（inline-size:100%）に伸ばし、内側の padding-inline で**常時**マージンを確保する。
      本文コンテンツは inline-size - 2×padding で解決＝ウィンドウが max 未満なら本文が縮み、マージンは常に見える（読書点アンカー余白として機能）。
-     文字サイズ変更（--font-size）は帯幅（--line-length）・マージン（--body-margin）と独立＝互いに影響しない。 */
+     文字サイズ変更（--font-size）はマージン（--body-margin）と独立。帯の長さの上限は文字サイズに比例する（文字数で決まる）。 */
   inline-size: 100%;
   padding-inline: var(--body-margin);
   margin-inline: auto;
@@ -371,7 +373,7 @@ html[data-writing-mode="horizontal"] #main-container {
      値の実体は基底と同じく _base.css の --story-height-full が持つ。 */
   height: var(--story-height-full);
   padding-block: 0;
-  /* 横書きの物理横上限は基底 #main-container の max-inline-size（＝--line-length + 2×--body-margin）で頭打ち済み。
+  /* 横書きの物理横上限は基底 #main-container の max-inline-size（1 行の文字数の上限ぶん + 2×--body-margin）で頭打ち済み。
      縦書き用の広い max-width:84rem（物理横）はこれより大きく実質死重＝基底のまま残置で無害。 */
 }
 

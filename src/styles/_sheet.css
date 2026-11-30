@@ -127,12 +127,13 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   gap: 8px;
   margin: 0;
   padding: 12px 0;
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 500;
   letter-spacing: 0.12em;
 }
 .sheet-title .ic { color: var(--sheet-accent); }
-.sheet-tabs { flex: 1; display: flex; gap: 2px; min-width: 0; }
+/* 文字が大きくて 3 つが幅に入らないときは、タブの列を横に送れる（既定の文字サイズでは、はみ出さないので何も出ない） */
+.sheet-tabs { flex: 1; display: flex; gap: 2px; min-width: 0; overflow-x: auto; scrollbar-width: thin; }
 .sheet-tab {
   display: flex;
   align-items: center;
@@ -143,9 +144,10 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   background: none;
   color: var(--sheet-dim);
   font: inherit;
-  font-size: 14px;
+  font-size: 0.875rem;
   letter-spacing: 0.1em;
   cursor: pointer;
+  flex: none;   /* 縮めない（幅が足りないときは列が横に送れる） */
 }
 .sheet-tab[aria-selected="true"] { color: var(--sheet-text); border-bottom-color: var(--sheet-accent); }
 .sheet-tab[aria-selected="true"] .ic { color: var(--sheet-accent); }
@@ -176,7 +178,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   padding: 7px 10px;
   border-radius: 8px;
   color: var(--sheet-dim);
-  font-size: 13px;
+  font-size: 0.8125rem;
   letter-spacing: 0.06em;
   text-decoration: none;
   white-space: nowrap;
@@ -248,18 +250,18 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 .settings-preset__btn.active { border-color: var(--sheet-accent); box-shadow: inset 0 0 0 1px var(--sheet-accent); }
 .settings-preset__btn:focus-visible { outline: 2px solid var(--sheet-accent); outline-offset: 2px; }
 /* プリセットの名前もその見た目で（ウェブ小説風＝ゴシック、書籍風＝明朝）。順は core/settings-model の PRESETS */
-.settings-preset__name { font-size: 15px; font-weight: 500; letter-spacing: 0.06em; font-family: serif; }
+.settings-preset__name { font-size: 0.9375rem; font-weight: 500; letter-spacing: 0.06em; font-family: serif; }
 .settings-preset__btn:first-child .settings-preset__name { font-family: sans-serif; }
 /* 説明は 1 行に収める（「ゴシック体」の「体」だけが次の行に落ちないように）。説明は全角 14 字なので、
    カードの中の幅（100cqi）の 1/14.2 を上限に字を縮める。幅に余裕があれば 11px のまま */
-.settings-preset__desc { color: var(--sheet-dim); font-size: min(11px, 100cqi / 14.2); letter-spacing: 0; white-space: nowrap; }
+.settings-preset__desc { color: var(--sheet-dim); font-size: min(0.6875rem, 100cqi / 14.2); letter-spacing: 0; white-space: nowrap; }
 .settings-rows { display: grid; gap: 8px; }
 /* 行は <fieldset>。枠・余白・最小幅の既定を消し、左に名前（<legend>）の幅 6.5em と間 10px を空けて選択肢を置く。
    名前は絶対配置でその空きに入れ、縦は中央に寄せる。<fieldset> をグリッドにして <legend> を 1 列目に入れる形は
    採らない：<legend> は既定だと枠の線の上に置かれる特別な箱で、float で外しても WebKit ではグリッドの子に
    ならなかった（実測。名前が選択肢に重なる）。絶対配置にした <legend> は 3 ブラウザとも普通の箱になる */
 .settings-row { position: relative; min-inline-size: 0; margin: 0; padding: 0; padding-inline-start: calc(6.5em + 10px); border: 0; }
-.settings-row__label { position: absolute; inset-block: 0; inset-inline-start: 0; inline-size: 6.5em; align-content: center; margin: 0; padding: 0; font-size: 13px; font-weight: 400; letter-spacing: 0.04em; color: var(--sheet-dim); }
+.settings-row__label { position: absolute; inset-block: 0; inset-inline-start: 0; inline-size: 6.5em; align-content: center; margin: 0; padding: 0; font-size: 0.8125rem; font-weight: 400; letter-spacing: 0.04em; color: var(--sheet-dim); }
 /* 枠では切り抜かない（overflow: clip を置くと、下の押せる範囲の広げ分まで切れる）。角の丸みは両端の選択肢が自分で持つ
    （枠の内側の半径＝10px − 線 1px） */
 .settings-row__opts { display: flex; border: 1px solid var(--sheet-line); border-radius: 10px; }
@@ -272,9 +274,9 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   flex: 1;
   display: grid;
   place-items: center;
-  height: 40px;
+  min-height: 40px;   /* 高さは最小値（文字が大きいときは字に合わせて伸びる） */
   color: #a8a398;
-  font-size: 14px;
+  font-size: 0.875rem;
   cursor: pointer;
   -webkit-user-select: none;
   user-select: none;
@@ -296,9 +298,15 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 .settings-opt > input:focus-visible { outline: 2px solid var(--sheet-accent); outline-offset: -2px; }
 .settings-opt--serif { font-family: serif; }
 .settings-opt--sans { font-family: sans-serif; }
-.settings-opt--small { font-size: 12px; }
-.settings-opt--large { font-size: 18px; }
+.settings-opt--small { font-size: 0.75rem; }
+.settings-opt--large { font-size: 1.125rem; }
 .settings-opt--bold { font-weight: 700; }
+/* 文字が大きくて、名前の列を取ると選択肢が入らない幅では、名前を選択肢の上に置く。
+   条件はシートの中の幅を字の大きさで測る（em）。既定の文字サイズでは幅 320px の画面（中の幅 288px＝18em）でも当たらない */
+@container (max-width: 17em) {
+  .settings-row { padding-inline-start: 0; }
+  .settings-row__label { position: static; inline-size: auto; padding-block-end: 4px; }
+}
 .settings-data {
   display: grid;
   grid-template-columns: 1fr 1fr;
@@ -314,7 +322,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   background: none;
   color: var(--sheet-dim);
   font: inherit;
-  font-size: 12.5px;
+  font-size: 0.78125rem;
   cursor: pointer;
 }
 .settings-action:hover { color: var(--sheet-danger); border-color: rgba(233, 160, 143, 0.4); }
@@ -328,7 +336,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   min-height: 1.6em;
   margin: 0;
   color: var(--sheet-danger);
-  font-size: 13px;
+  font-size: 0.8125rem;
   text-align: center;
 }
 /* コピーの成功の知らせ（ページの下・中央）。シートが閉じた後に出るので最前面の層は使わない。
@@ -336,7 +344,13 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
    隠すのは opacity だけ（display・visibility で隠すと読み上げられない） */
 #share-toast {
   position: fixed;
-  inset: auto 0 calc(24px + env(safe-area-inset-bottom, 0px));
+  /* 下からの位置は 24px。ただし狭い画面では、本文の右下のメニューのボタン（幅 3rem・右から 1.5rem・下から 1.5rem）と
+     横に並べず、ボタンの上（5.25rem）へ逃がす。知らせは約 12rem 幅で中央に出るので、画面の幅が 22.5rem を切ると
+     ボタンに掛かる。clamp の中は「幅が 22.5rem 未満なら大きな正の数、以上なら 0 以下」＝ 5.25rem か 24px のどちらかになる。
+     メディアクエリで書かないのは、幅を rem で測るため（文字を大きくした読者は、知らせもボタンも大きくなって
+     広い画面でも掛かる。メディアクエリの em・rem は根の文字サイズではなくブラウザの初期値が基準）。
+     既定の 16px では 360px 未満で 84px、以上で 24px */
+  inset: auto 0 calc(clamp(24px, (22.5rem - 100vw) * 9999, 5.25rem) + env(safe-area-inset-bottom, 0px));
   z-index: 35;
   width: fit-content;
   max-width: calc(100% - 32px);
@@ -347,17 +361,12 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   border-radius: 999px;
   background: var(--surface);
   color: var(--ink);
-  font-size: 14px;
+  font-size: 0.875rem;
   opacity: 0;
   pointer-events: none;
   transition: opacity 0.15s;
 }
 #share-toast.is-on { opacity: 1; }
-/* 狭い画面では、本文の右下のメニューのボタン（幅 48px・右から 24px・下から 24px）と横に並べない。
-   知らせは約 191px 幅で中央に出るので、画面の幅が 360px を切るとボタンに掛かる＝ボタンの上へ逃がす */
-@media (max-width: 359px) {
-  #share-toast { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
-}
 .share-btn {
   display: grid;
   justify-items: center;
@@ -368,7 +377,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   background: none;
   color: var(--sheet-text);
   font: inherit;
-  font-size: 12px;
+  font-size: 0.75rem;
   cursor: pointer;
 }
 .share-btn:hover { background: rgba(255, 255, 255, 0.05); }
@@ -393,7 +402,7 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   background: none;
   color: var(--sheet-text);
   font: inherit;
-  font-size: 14px;
+  font-size: 0.875rem;
   text-align: start;
   cursor: pointer;
 }
@@ -415,8 +424,8 @@ dialog.confirm {
   writing-mode: horizontal-tb;
 }
 dialog.confirm::backdrop { background: rgba(0, 0, 0, 0.55); }
-.confirm-msg { margin: 0; font-size: 15px; line-height: 1.8; text-align: center; }
-.confirm-note { margin: 4px 0 0; font-size: 12px; line-height: 1.7; text-align: center; color: var(--sheet-dim); }
+.confirm-msg { margin: 0; font-size: 0.9375rem; line-height: 1.8; text-align: center; }
+.confirm-note { margin: 4px 0 0; font-size: 0.75rem; line-height: 1.7; text-align: center; color: var(--sheet-dim); }
 .confirm-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 18px 0 0; }
 .confirm-btns button {
   padding: 10px;
@@ -425,7 +434,7 @@ dialog.confirm::backdrop { background: rgba(0, 0, 0, 0.55); }
   background: none;
   color: var(--sheet-text);
   font: inherit;
-  font-size: 14px;
+  font-size: 0.875rem;
   cursor: pointer;
 }
 /* 開いた直後のフォーカス（＝Enter で押されるボタン）は、マウスで開いたときも見えるように :focus で枠を出す

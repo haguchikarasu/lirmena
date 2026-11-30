@@ -45,7 +45,10 @@
   inset: auto 1.5rem 5.1rem auto;
   margin: 0;
   padding: 0;
-  min-width: 12rem;
+  /* 幅は 12rem 以上。ただし画面の幅から左右の空き（右 1.5rem と同じだけ左にも）を引いた幅までにする
+     ＝文字が大きいときにスマホで左へはみ出さない（項目の字は折り返す） */
+  min-width: min(12rem, 100vw - 3rem);
+  max-width: calc(100vw - 3rem);
   background: rgba(8, 8, 8, 0.93);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 10px;
