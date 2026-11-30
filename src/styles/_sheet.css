@@ -162,7 +162,10 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   background: none;
   color: var(--sheet-dim);
   cursor: pointer;
+  position: relative;   /* 下の ::before の基準。保留シートの × は _misc.css が absolute で上書きする（それも基準になる） */
 }
+/* 押せる範囲は 44px（見た目の丸は 40px のまま）。資料シートでは左の「ページで開く」との間が 4px なので、2px ずつまで */
+.sheet-close::before { content: ""; position: absolute; inset: -2px; }
 /* 資料シートの「ページで開く」（templates/parts/world.html。href と開き方は ui/world-sheet）。
    タブの右・閉じるの左。幅の狭いシートでは文字を隠してアイコンだけにする（タブ 3 つと閉じるが 1 行に収まる幅を残す） */
 .sheet-page {
@@ -257,7 +260,11 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
    ならなかった（実測。名前が選択肢に重なる）。絶対配置にした <legend> は 3 ブラウザとも普通の箱になる */
 .settings-row { position: relative; min-inline-size: 0; margin: 0; padding: 0; padding-inline-start: calc(6.5em + 10px); border: 0; }
 .settings-row__label { position: absolute; inset-block: 0; inset-inline-start: 0; inline-size: 6.5em; align-content: center; margin: 0; padding: 0; font-size: 13px; font-weight: 400; letter-spacing: 0.04em; color: var(--sheet-dim); }
-.settings-row__opts { display: flex; overflow: clip; border: 1px solid var(--sheet-line); border-radius: 10px; }
+/* 枠では切り抜かない（overflow: clip を置くと、下の押せる範囲の広げ分まで切れる）。角の丸みは両端の選択肢が自分で持つ
+   （枠の内側の半径＝10px − 線 1px） */
+.settings-row__opts { display: flex; border: 1px solid var(--sheet-line); border-radius: 10px; }
+.settings-opt:first-child { border-start-start-radius: 9px; border-end-start-radius: 9px; }
+.settings-opt:last-child { border-start-end-radius: 9px; border-end-end-radius: 9px; }
 /* 選択肢は <label>、中のラジオは見た目を消してラベルいっぱいに重ねる（押せる範囲＝ラベル全体。読み上げと
    キー操作はラジオのまま）。選ばれているかはラジオの :checked、フォーカスの輪郭線はラジオ自身が描く */
 .settings-opt {
@@ -277,9 +284,11 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
   position: absolute;
   inset: 0;
   margin: 0;
-  border-radius: 0;
+  border-radius: inherit;   /* 両端の選択肢では、輪郭線も角の丸みに沿う */
   cursor: pointer;
 }
+/* 押せる範囲は縦 46px（44px に、ブラウザごとの端の丸めの分を足した。見える高さは 40px のまま）。行と行の間は 10px あるので、上下 3px ずつ広げても隣の行と重ならない */
+.settings-opt::before { content: ""; position: absolute; inset: -3px 0; }
 .settings-opt + .settings-opt { border-inline-start: 1px solid var(--sheet-line); }
 /* 仕切りの線（1px）の上までラジオを広げる＝輪郭線がラベルの箱ぴったりを囲む（inset の基準は線の内側なので） */
 .settings-opt + .settings-opt > input { inset-inline-start: -1px; }

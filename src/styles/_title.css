@@ -141,6 +141,18 @@
   user-select: none;
 }
 
+/* 押せる範囲は縦 45px（44px に、ブラウザごとの端の丸めの分を足した。見える札は約 20px のまま。横は札の幅で足りる）。
+   上へ寄せてある：すぐ下（約 6px）が履歴のリストで、そこへ被せると、被せた所から始めたスクロールがリストに届かない
+   （リストへ入るのは 1px ほど。札の真下は履歴の文で、版番号のリンクは横にずれている）。上は「目次へ」のボタンまで
+   約 21px あり、届かない。枠（header）の高さは変えない＝横向きのスマホで履歴の見える高さを減らさない */
+#title-screen-changelog-filter label::before {
+  content: "";
+  position: absolute;
+  inset-inline: -1px;
+  top: -19px;
+  block-size: 45px;
+}
+
 #title-screen-changelog-filter label + label {
   margin-inline-start: 0.3rem;
 }

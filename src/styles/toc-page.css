@@ -672,6 +672,10 @@ a.idx-chip:focus-visible { outline: 2px solid var(--idx-accent); outline-offset:
   -webkit-user-select: none;
   user-select: none;
 }
+/* 押せる範囲は縦 46px（44px に、ブラウザごとの端の丸めの分を足した。見える札は約 28px のまま。横は札の幅で足りる）。上は見出し、下はリストの余白で、押せる物は無い。
+   札が 2 行に折り返す幅（約 300px 未満。320px では 1 行に収まる）では、広げた分が上下の札どうしで食い合う。見える札そのものは
+   必ずその札が受けるので、行の間は広げない（見た目を変えない） */
+#content-changelog-filter label::before { content: ""; position: absolute; inset-inline: -1px; top: 50%; block-size: 46px; min-block-size: 100%; translate: 0 -50%; }
 /* inset は枠線の内側が基準なので、-1px で枠線の上まで広げる */
 #content-changelog-filter input { appearance: none; position: absolute; inset: -1px; margin: 0; border-radius: inherit; cursor: pointer; }
 #content-changelog-filter label:has(:checked) { color: var(--idx-text); border-color: rgba(255, 255, 255, 0.3); }
