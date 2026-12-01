@@ -1,4 +1,4 @@
-@@BG:vol01-afterword.avif:dim=65%@@
+@@BG:vol01-afterword.avif:dim=65%:ypos=top@@
 かつて自分の中に、二つの物語がありました。
 ひとつは異世界ファンタジー、もうひとつは学園バトルです。
 
