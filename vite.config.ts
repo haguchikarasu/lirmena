@@ -13,6 +13,7 @@ import type { StoryData } from './src/types'
 //   build/serve 両方で自動生成する（手書きシェルは廃止）。生成物 contents/ は .gitignore（触らない＝雛形と
 //   プラグインだけを追跡する）。
 // - 生成前に story.json の整合（と characters.json との整合＝(o)）を story-integrity.ts の純関数で検査し、違反があれば throw して build を止める。
+//   dev サーバだけは止めずに警告を出し、直して保存したら復帰する（pages() のコメント）。
 // - 生成 HTML は Vite の MPA 入力として登録され、各ページの <script src="/src/{main,title}.ts"> を
 //   解決し、そこが import する CSS 込みでバンドルする。<script>/<link> は Vite が base 付き・ハッシュ名へ自動書換。
 // - 目次ページ index.html も MPA 入力（src/index.ts と目次 CSS を import）。
@@ -150,12 +151,28 @@ function generatePages(root: string): string[] {
 
 // 本文/タイトル/あとがきページを story.json から自動生成し、MPA 入力に登録するプラグイン。
 function pages(root: string): Plugin {
+  // dev の起動時に検査・生成が落ちたときの例外。configureServer が受け取ってログとブラウザのエラー表示に出し、
+  // 直して保存されるまで持ち続ける（undefined＝落ちていない）。
+  let startupError: Error | undefined
   return {
     name: 'lirmena-pages',
     // build/serve 両方で最初に走る。ページを実ファイル生成し MPA 入力として登録する
     // （serve では生成した実ファイルを dev サーバがそのまま配信＝middleware 不要）。
-    config() {
-      const pagePaths = generatePages(root)
+    // dev（serve で preview でない）だけは、検査が落ちても起動を止めない：例外を startupError に預けて
+    // 前回の生成物のまま立ち上げ、直して保存したら configureServer の監視が再生成して復帰する
+    // （以前は起動時だけ throw して dev が立ち上がらず、直すたびに立て直す必要があった）。
+    // build と preview は従来どおり throw して止める＝公開の出口の検査は弱めない。
+    config(_config, env) {
+      let pagePaths: string[] = []
+      if (env.command === 'serve' && !env.isPreview) {
+        try {
+          pagePaths = generatePages(root)
+        } catch (e) {
+          startupError = e instanceof Error ? e : new Error(String(e))
+        }
+      } else {
+        pagePaths = generatePages(root)
+      }
       // 静的なページ（目次・資料ページ 3 枚）はここに直書きする。この input は丸ごと上書きなので、足し忘れたページはビルドされない
       // （dev は root の HTML をそのまま配信するので気づけない＝preview / 本番だけ 404 になる）
       const staticPages = ['index.html', 'characters.html', 'map.html', 'glossary.html'].map(p => resolve(root, p))
@@ -163,6 +180,8 @@ function pages(root: string): Plugin {
     },
     // dev：story.json / characters.json / テンプレ・差し込みの断片の変更を監視し、再生成して full-reload する（検査が落ちてもサーバは落とさない）。
     // characters.json は生成には使わないが、story-integrity (o) の入力なので直したら検査を走らせ直す。
+    // 検査が落ちているあいだは public/ の下の追加・削除・変更でも走らせ直す（足りない画像・あとがきの txt を置いたら、
+    // それで復帰する。通っているときは見ない＝本文の保存のたびに全ページを作り直さない）。
     // 断片（templates/parts/*.html）は起動時にあるものだけを見る（足したら dev を立て直す）。
     configureServer(server) {
       const partsDir = resolve(root, 'templates/parts')
@@ -181,21 +200,41 @@ function pages(root: string): Plugin {
       // 食い違った状態で検査が落ちる）、検査・JSON の失敗はログとブラウザのエラー表示に出すだけでサーバは落とさない
       // （以前は例外が監視のコールバックから漏れて dev サーバのプロセスごと落ちた。2026-11-03 に sync-draft で実際に起きた）。
       // 失敗したときは前回の生成物が残る＝直して保存すれば再生成される。
+      // lastError は「いま落ちている」ことを持つ。後から開いたタブにもエラー表示を出すため、つながったタブにだけ送り直す
+      // （全員宛てにすると、閉じて前回の生成物を見ていたタブにまで出直す）。
+      // つながっているタブが無いときは送らない：Vite は相手のいない error を預かって次につながったタブに渡すので、
+      // ブラウザを開く前に直すと、預かった古いエラーが最初のタブに出てしまう（Codex のレビューで判明）。
+      let lastError: Error | undefined
+      const errorPayload = (err: Error) => ({ type: 'error' as const, err: { message: err.message, stack: err.stack ?? '' } })
+      const report = (err: Error): void => {
+        lastError = err
+        server.config.logger.error(`[lirmena-pages] ページを再生成できない（前回の生成物のまま。直して保存すれば復帰する）：\n${err.message}`, { timestamp: true })
+        if (server.ws.clients.size > 0) server.ws.send(errorPayload(err))
+      }
+      if (startupError) report(startupError)
+      server.ws.on('connection', (socket: { send: (data: string) => void }) => {
+        if (lastError) socket.send(JSON.stringify(errorPayload(lastError)))
+      })
+      const publicDir = resolve(root, 'public').replace(/\\/g, '/') + '/'
       let timer: ReturnType<typeof setTimeout> | undefined
-      server.watcher.on('change', (file) => {
-        if (!watched.includes(file.replace(/\\/g, '/'))) return
+      const onFsEvent = (file: string): void => {
+        const f = file.replace(/\\/g, '/')
+        if (!watched.includes(f) && !(lastError && f.startsWith(publicDir))) return
         clearTimeout(timer)
         timer = setTimeout(() => {
           try {
             generatePages(root)
+            if (lastError) server.config.logger.info('[lirmena-pages] 検査が通った。ページを再生成した', { timestamp: true })
+            lastError = undefined
             server.ws.send({ type: 'full-reload' })
           } catch (e) {
-            const err = e instanceof Error ? e : new Error(String(e))
-            server.config.logger.error(`[lirmena-pages] ページを再生成できない（前回の生成物のまま）：\n${err.message}`, { timestamp: true })
-            server.ws.send({ type: 'error', err: { message: err.message, stack: err.stack ?? '' } })
+            report(e instanceof Error ? e : new Error(String(e)))
           }
         }, 200)
-      })
+      }
+      server.watcher.on('change', onFsEvent)
+      server.watcher.on('add', onFsEvent)
+      server.watcher.on('unlink', onFsEvent)
     },
     // 目次・資料ページ（root 直下の静的ページ）の差し込みを展開する。'pre' で Vite が HTML を解析する前に行う
     // （断片の中の要素も通常の HTML として扱わせる）。生成ページは generatePages で展開済みなので素通りする。
