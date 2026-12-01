@@ -31,7 +31,8 @@ const activeName = (page: Page) => page.evaluate(() => {
 for (const [label, open] of [['本文', openFromReader], ['目次', openFromToc]] as const) {
     test(`${label}：行の名前と選択肢が同じ行に横に並び、選択肢の高さは 40px`, async ({ page }) => {
         await open(page);
-        const rows = await page.locator('#settings-popup .settings-row').evaluateAll((els) => els.map((row) => {
+        // ラジオの行（fieldset）だけを見る。「読書点の位置」はスライダーの行で、reading-anchor.spec.ts が見る
+        const rows = await page.locator('#settings-popup fieldset.settings-row').evaluateAll((els) => els.map((row) => {
             const l = row.querySelector('.settings-row__label')!.getBoundingClientRect();
             const o = row.querySelector('.settings-row__opts')!.getBoundingClientRect();
             const r = row.getBoundingClientRect();

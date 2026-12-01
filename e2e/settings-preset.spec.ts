@@ -95,7 +95,8 @@ for (const { label, open } of PAGES) {
     test(`${label}で書籍風を押すと表示設定5行の選択も追従する`, async ({ page }) => {
         await open(page);
         await page.locator('#settings-popup').getByRole('button', { name: '書籍風' }).click();
-        const active = await page.locator('#settings-popup .settings-row').evaluateAll(
+        // ラジオの行（fieldset）だけ。「読書点の位置」はスライダーの行でプリセットに含まれない
+        const active = await page.locator('#settings-popup fieldset.settings-row').evaluateAll(
             (rows) => rows.map((r) => r.querySelector('input:checked')?.parentElement?.textContent ?? null),
         );
         expect(active).toEqual(['縦書き', 'なし', '明朝', '中', '通常']);

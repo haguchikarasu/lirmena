@@ -8,7 +8,7 @@
  *         settings.ts（ここ）  … 本文への反映と読書位置の復元の合図。目次は使わない＝目次が縦書きになる事故が起きない
  * export: init(), open(), getReadingAnchor(), setReadingAnchor(), getSettings(),
  *         getPresets(), getActivePreset(), applyPreset(), isAllDefault()
- *         型 Settings / PresetId / Preset（core/settings-model の再 export）
+ *         型 Settings / PresetId / Preset（core/settings-model の再 export）／ 型 SettingsCallbacks（init の引数）
  * 依存: core/settings-model、ui/settings-panel（パネルの host をここが実装する）。
  *   栞・既読・読破のクリア・書字方向変更後の処理のコールバックは main.ts から注入
  *   書字方向を切り替えたら onWritingModeChange() を呼ぶ（実際に値が変わったときだけ）。main.ts がこれを受けて
@@ -34,7 +34,9 @@
  *     なし＝マージン 0・字下げ 1em。片方だけ書くと両方効いて二重の段落区切りに戻る。
  *     字下げの適用先は renderer が .indent を付けた段落だけ（行頭が全角スペース／始め括弧類なら付かない・要件 05-4）。
  *   --reading-anchor: 読書点（基準点）の連続 % 値。settings.ts が単一の源として所有・永続化する。
- *     tutorial.ts のドラッグが setReadingAnchor() を呼んで更新し、bg.ts は CSS 変数を読むのみ（要件 06-4 / 06-12）。
+ *     tutorial.ts のドラッグ・キー操作が setReadingAnchor() を呼んで更新し、bg.ts は CSS 変数を読むのみ（要件 06-4 / 06-12）。
+ *     設定シートの「読書点の位置」のスライダーも panel の host（readingAnchor / setReadingAnchor）経由でここを通る。
+ *     スライダーで変えたときは onReadingAnchorChange() を呼び、main.ts がマーカー・背景を追従させる（tutorial.showAnchorChange）。
  *
  * プリセット: 表示設定5項目の名前付きの組み合わせ（ウェブ小説風／書籍風）。定義は core/settings-model が単一の源として持ち、
  *   firstrun.ts が getPresets() でカードを生成する。目次も同じ定義を使う（以前は目次が複製を持っていた）。
@@ -91,18 +93,32 @@ const PARAGRAPH_INDENT: Record<LineGap, string> = {
 };
 
 let _current: Settings = { ...DEFAULTS };
-let _callbacks: { onClearBookmarks: () => void; onClearReached: () => void; onClearRead: () => void; onWritingModeChange: () => void } = {
+// main.ts が注入するコールバック。
+//   onClearBookmarks / onClearReached / onClearRead … 設定画面の3クリアボタン（栞・既読・読破状況）
+//   onWritingModeChange   … 書字方向変更後（とプリセット適用後）の位置復元
+//   onReadingAnchorChange … 設定のスライダーで読書点を変えた直後（保存・CSS 変数の反映は済んでいる）。main.ts が
+//                           tutorial.showAnchorChange() へつなぎ、マーカーの置き直し・背景の追従・線の表示をさせる
+//                           （settings → tutorial は import できない：tutorial が settings を読むので循環する）
+export type SettingsCallbacks = {
+    onClearBookmarks: () => void;
+    onClearReached: () => void;
+    onClearRead: () => void;
+    onWritingModeChange: () => void;
+    onReadingAnchorChange: () => void;
+};
+
+let _callbacks: SettingsCallbacks = {
     onClearBookmarks: () => {},
     onClearReached: () => {},
     onClearRead: () => {},
     onWritingModeChange: () => {},
+    onReadingAnchorChange: () => {},
 };
 
 // 設定を localStorage から復元し CSS 変数に反映し、設定シート（ui/settings-panel）を結線する。
-// callbacks.onClearBookmarks / onClearReached / onClearRead を設定画面の3クリアボタン（栞・既読・読破状況）に、
-// onWritingModeChange を書字方向変更後の復元に割り当てる。#settings-popup が無ければパネルの結線だけ飛ばす。
-// init(callbacks: { onClearBookmarks: () => void; onClearReached: () => void; onClearRead: () => void; onWritingModeChange: () => void }): void
-export function init(callbacks: { onClearBookmarks: () => void; onClearReached: () => void; onClearRead: () => void; onWritingModeChange: () => void }): void {
+// コールバックの割り当ては SettingsCallbacks の注記のとおり。#settings-popup が無ければパネルの結線だけ飛ばす。
+// init(callbacks: SettingsCallbacks): void
+export function init(callbacks: SettingsCallbacks): void {
     _callbacks = callbacks;
     _current = loadSettings();
     _readingAnchor = loadReadingAnchor();
@@ -116,6 +132,12 @@ export function init(callbacks: { onClearBookmarks: () => void; onClearReached: 
         clearBookmarks: () => _callbacks.onClearBookmarks(),
         clearReached: () => _callbacks.onClearReached(),
         clearRead: () => _callbacks.onClearRead(),
+        readingAnchor: () => _readingAnchor,
+        // スライダーを動かしている間（input）その場で保存・反映し、マーカーと背景を動かす合図を送る
+        setReadingAnchor: (percent) => {
+            setReadingAnchor(percent);
+            _callbacks.onReadingAnchorChange();
+        },
     });
 }
 
@@ -178,7 +200,8 @@ export function isAllDefault(): boolean {
 }
 
 // 読書点を % で設定し、localStorage 保存＋ CSS 変数 --reading-anchor へ反映する。[0,100] にクランプ。
-// tutorial.ts のドロップが呼ぶ（ドラッグ中のライブ更新は tutorial が CSS 変数を直接書く）。
+// tutorial.ts のドロップ・キー操作と、設定のスライダー（panel の host.setReadingAnchor）が呼ぶ
+// （ドラッグ中のライブ更新は tutorial が CSS 変数を直接書く）。
 // setReadingAnchor(percent: number): void
 export function setReadingAnchor(percent: number): void {
     _readingAnchor = saveReadingAnchor(percent);

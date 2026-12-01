@@ -17,7 +17,7 @@
   </header>
   <section class="sheet-body settings-panel" tabindex="-1" autofocus>
     <section class="settings-preset" role="group" aria-label="プリセット"></section>
-    <!-- 行の並びは要件 06-4 の設定項目表の順（書字方向→段落の空行→フォント→文字の大きさ→文字の太さ） -->
+    <!-- 行の並びは要件 06-4 の設定項目表の順（書字方向→段落の空行→フォント→文字の大きさ→文字の太さ）。その下に読書点の位置 -->
     <section class="settings-rows">
       <fieldset class="settings-row">
         <legend class="settings-row__label">書字方向</legend>
@@ -55,6 +55,14 @@
           <label class="settings-opt settings-opt--bold"><input type="radio" name="fontWeight" value="bold">太字</label>
         </div>
       </fieldset>
+      <!-- 読書点の位置：ラジオのまとまりではないので <fieldset> にせず、名前は <label for> で付ける。
+           スライダーは左が 0（読み始め側）・右が 100（読み終わり側）。保存値は「大きいほど読み始め側」なので、
+           値の向きの換算は settings-panel が 1 か所で持つ。両端の小さい文字は見た目の手がかり（読み上げはしない） -->
+      <p class="settings-row settings-row--range">
+        <label class="settings-row__label" for="settings-reading-anchor">読書点の位置</label>
+        <input type="range" id="settings-reading-anchor" min="0" max="100" step="1">
+        <span class="settings-range__ends" aria-hidden="true"><span>読み始め側</span><span>読み終わり側</span></span>
+      </p>
     </section>
     <!-- 記録の消去と初期値に戻す。どれも取り消せないので、settings-panel が確認（ui/confirm）を通してから host を呼ぶ -->
     <section class="settings-data" role="group" aria-label="記録を消す・設定を戻す">

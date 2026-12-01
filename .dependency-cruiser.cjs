@@ -113,7 +113,9 @@ module.exports = {
     { from: { path: '(^|/)src/suppression\\.ts$' }, to: { path: '(^|/)src/volumes\\.ts$' } },
     // 札の説明はシートで開く。
     { from: { path: '(^|/)src/ui/hold-badge\\.ts$' }, to: { path: '(^|/)src/ui/sheet\\.ts$' } },
-    { from: { path: '(^|/)src/nav\\.ts$' },      to: { path: '(^|/)src/(axis|state|bookmark|transition)\\.ts$' } },
+    // body-focus は「見えなくなった部品に残ったフォーカスを本文へ移す」1 関数。開幕のボタン（opening）・末尾のボタン（nav）・
+    // 読書点（tutorial）の 3 か所が同じやり方で移すので共有する（何も import しない）。
+    { from: { path: '(^|/)src/nav\\.ts$' },      to: { path: '(^|/)src/(axis|state|bookmark|transition|body-focus)\\.ts$' } },
     // menu は資料シート（ui/world-sheet）・共有（ui/share）・栞シートの器（ui/sheet）を読む。人物・地図・用語の部品は world-sheet 経由。
     { from: { path: '(^|/)src/menu\\.ts$' },     to: { path: '(^|/)src/((axis|state|bookmark|settings|transition|tutorial|volumes)\\.ts|ui/(share|sheet|world-sheet)\\.ts)$' } },
     // 資料ページのエントリ。用語集ページは glossary と上の帯（ui/world-nav）だけを読む。人物・地図のページは部品と、
@@ -124,9 +126,9 @@ module.exports = {
     // 上の帯は遷移先にクエリ（?dev）を引き継ぐ。
     { from: { path: '(^|/)src/ui/world-nav\\.ts$' }, to: { path: '(^|/)src/core/query\\.ts$' } },
     { from: { path: '(^|/)src/reader\\.ts$' },   to: { path: '(^|/)src/(state|progress|opening|bookmark)\\.ts$' } },
-    { from: { path: '(^|/)src/opening\\.ts$' },  to: { path: '(^|/)src/(axis|state|nav)\\.ts$' } },
+    { from: { path: '(^|/)src/opening\\.ts$' },  to: { path: '(^|/)src/(axis|state|nav|body-focus)\\.ts$' } },
     { from: { path: '(^|/)src/renderer\\.ts$' }, to: { path: '(^|/)src/parser\\.ts$' } },
-    { from: { path: '(^|/)src/tutorial\\.ts$' }, to: { path: '(^|/)src/(axis|settings)\\.ts$' } },
+    { from: { path: '(^|/)src/tutorial\\.ts$' }, to: { path: '(^|/)src/(axis|settings|body-focus)\\.ts$' } },
     // firstrun → settings はプリセット定義・適用・既定判定の所有者を読むための 1 本（tutorial → settings と同型）。
     // firstrun は tutorial を import しない：閉じた後に何を出すかは main.ts が onDone 注入で決める。
     { from: { path: '(^|/)src/firstrun\\.ts$' }, to: { path: '(^|/)src/settings\\.ts$' } },

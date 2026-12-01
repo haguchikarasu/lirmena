@@ -6,7 +6,8 @@
  *       戻る導線は端の戻るボタンを廃止しこのアフォーダンスに一本化した。スクロールが先頭からはずれると（＝開幕の黒い余白を離れると）
  *       アフォーダンスをフェードアウトし、読書点マーカー（#reading-anchor）を見せる（表示実体は CSS）。
  * export: init(): void / update(forward: number): void
- * 依存: axis.ts（「読み進める」スクロールの進行軸解決）／ state.ts（現在地ラベルの ep/sec 取得）／ nav.ts（「もどる」の戻る遷移 goPrev() を共有）。
+ * 依存: axis.ts（「読み進める」スクロールの進行軸解決）／ state.ts（現在地ラベルの ep/sec 取得）／ nav.ts（「もどる」の戻る遷移 goPrev() を共有）／
+ *       body-focus.ts（見えなくなったボタンに残ったフォーカスを本文へ移す。nav.ts・tutorial.ts と共有）。
  *       読書点比率は CSS 変数 --reading-anchor を読むのみ（bg.ts と同じ源）
  *
  * 結線: main.ts が opening.init() を呼び、reader.ts が handleScroll で update(forward) を fan-out する（forward 進行 px）。
@@ -22,9 +23,14 @@
  *   進行方向は axis が解決する：forward 量（0 起点・正値）で計算し axis.setProgress で書く（縦書き=scrollLeft 負方向／横書き=scrollTop 正方向）。
  *
  * キーボードのフォーカス（要件 08）:
- *   開幕のボタンは開幕でないときも Tab の停止先に残る（CSS は透明にして押せなくするだけ）。フォーカスが来たら本文を頭へ
- *   戻して開幕を出す＝本文末から Shift+Tab で戻れる。開幕を抜けるときは、開幕のボタンに残ったフォーカスを本文へ移す
- *   （透明なボタンにフォーカスを残さない）。判断の理由は design/modules/opening.md。
+ *   Tab で止まるのは、いま画面に見えている部品だけ。開幕のボタンは開幕のあいだだけ Tab で止まる：開幕でないときは
+ *   CSS がフェードのあと visibility: hidden にする（_progress.css。JS で tabindex は切り替えない）。
+ *   開幕を抜けるときは、開幕のボタンに残ったフォーカスを本文へ移す（見えなくなる部品にフォーカスを残さない。body-focus.ts）。
+ *   消えるときは opacity のフェード（0.45 秒）が終わってから hidden になるので、その間に Tab がボタンに止まったら、
+ *   それも本文へ移す（init の focusin）。
+ *   以前は開幕でないときもボタンを Tab の停止先に残し、フォーカスが来たら本文を頭へ戻して開幕を出していた（本文末から
+ *   Shift+Tab で戻れた）。Tab では本文を動かさない決まりにしたので、その処理（_returnToOpening）は消した。
+ *   開幕へ戻ったとき読書点にあったフォーカスを「読み進める」へ移すのは、読書点の持ち主の tutorial.ts。
  *
  * 「もどる」の挙動（要件 06-6）:
  *   戻る遷移は nav.goPrev() に委譲する（端の戻るボタンは廃止し戻る導線はここに一本化）。前 sec 本文へ戻るときは
@@ -34,6 +40,7 @@
 import * as axis from './axis';
 import * as state from './state';
 import * as nav from './nav';
+import { focusBody } from './body-focus';
 
 // --reading-anchor が読めないときのフォールバック比率（0〜1）。bg.ts の ANCHOR と揃える。
 const ANCHOR_FALLBACK = 0.45;
@@ -44,8 +51,6 @@ const AT_OPENING_PX = 4;
 
 // 「読み進める」スクロール中は update() が .at-opening を再付与しないようにするガード。
 let _transitioning = false;
-// 「読み進める」スクロールの通し番号。進めると、動いている途中のスクロールが止まる（_returnToOpening が使う）。
-let _scrollRun = 0;
 
 // 現在地ラベル・「読み進める」「もどる」ボタンを初期化する。main.ts が起動時に1度だけ呼ぶ。
 // 本文モードは "EP-SEC" 形式（"01-02"）、あとがきモードは「第◯巻あとがき」形式でラベルを埋める。
@@ -73,43 +78,21 @@ export function init(): void {
     // モード分岐は nav.goPrev 内で行うため opening 側では常に同じ呼び方でよい。
     back?.addEventListener('click', () => nav.goPrev());
 
-    // キーボードのフォーカスが開幕のボタンへ来たら、本文を頭へ戻して開幕を出す（本文末から Shift+Tab で戻ってきたとき）。
-    // 開幕のボタンは本文の頭にある部品なので、本文末の「次へ」に Tab が止まると本文が末尾へ動くのと同じ扱いにする。
-    document.getElementById('opening-affordance')?.addEventListener('focusin', _returnToOpening);
+    // 開幕を抜けてからフェードが終わるまで（0.45 秒。visibility: hidden になる前）は、まだ Tab がボタンに止まりうる。
+    // 止まったら本文へ移す（すぐ見えなくなる部品にフォーカスを残さない。次の Tab は読書点へ進む）
+    document.getElementById('opening-affordance')?.addEventListener('focusin', () => {
+        if (!document.documentElement.classList.contains('at-opening')) _dropFocus();
+    });
 }
 
-// 開幕でないときに開幕のボタンがフォーカスを受けたら、本文を頭へ戻して開幕を出す。開幕のときは何もしない。
-// _returnToOpening(): void
-function _returnToOpening(): void {
-    const html = document.documentElement;
-    if (html.classList.contains('at-opening')) return;
-    const container = document.getElementById('main-container');
-    if (!container) return;
-    _scrollRun++;              // 「読み進める」のスクロールが動いている途中なら止める
-    _transitioning = false;
-    axis.setProgress(container, 0);
-    html.classList.add('at-opening');   // スクロールの通知（update）を待たずに出す＝フォーカスの枠がすぐ見える
-}
-
-// 開幕のボタンにフォーカスが残っていたら、本文（#scene-content）へ移す（開幕を抜けるとボタンは透明になる＝見えない
-// 部品にフォーカスを残さない）。**blur() で外すだけにしない**：外したあとの次の Tab の起点はブラウザで違い
-// （Chromium は外した要素の次、Firefox は外した要素そのもの、WebKit は文書の先頭）、Firefox と WebKit では次の Tab が
-// 開幕のボタンに止まって、本文が頭へ巻き戻る（_returnToOpening）。本文へ移せば、どのブラウザでも次の Tab は本文の先へ進む。
-// 本文は Tab の停止先にしない：移す間だけ tabindex="-1" を付け、フォーカスが離れたら外す（付けたままにすると、本文を
-// クリックするたびに本文がフォーカスを取る）。スクロールは動かさない（preventScroll）。
+// 開幕のボタンにフォーカスが残っていたら、本文（#scene-content）へ移す（開幕を抜けるとボタンはフェードのあと
+// visibility: hidden になる＝見えない部品にフォーカスを残さない）。移し方と、blur() で外すだけにしない理由は body-focus.ts。
 // _dropFocus(): void
 function _dropFocus(): void {
     const active = document.activeElement;
     if (!(active instanceof HTMLElement) || !active.closest('#opening-affordance')) return;
-    const body = document.getElementById('scene-content');
-    if (body) {
-        body.tabIndex = -1;
-        body.addEventListener('blur', () => body.removeAttribute('tabindex'), { once: true });
-        body.focus({ preventScroll: true });
-    }
     // 本文へ移せなかったとき（本文がまだ描かれていない・器が無い）は外すだけにする
-    const now = document.activeElement;
-    if (now instanceof HTMLElement && now.closest('#opening-affordance')) now.blur();
+    if (!focusBody()) active.blur();
 }
 
 // 数値を2桁ゼロ埋めする（現在地ラベル "01-02" 用）。
@@ -138,7 +121,7 @@ function _readOn(): void {
     // フェード開始：開幕を解除する。スクロール中は update() に再付与させない。
     _transitioning = true;
     document.documentElement.classList.remove('at-opening');
-    _dropFocus();   // キーボードで押したとき、透明になるボタンにフォーカスを残さず本文へ移す（次の Tab は本文末へ進む）
+    _dropFocus();   // キーボードで押したとき、消えるボタンにフォーカスを残さず本文へ移す（次の Tab は本文の後ろの読書点へ進む）
 
     // 文章先頭辺（先頭シーンの読み始め辺）がマーカー位置に重なる forward 進行量 = 比率 × 進行軸ビューポート長。
     // 先頭の黒い恒久余白（btn-container-start）は長さ＝進行軸ビューポート長なので、この距離だけ進めると先頭辺がマーカーに乗る。
@@ -181,11 +164,9 @@ function _animateScrollTo(container: HTMLElement, targetForward: number, duratio
         return;
     }
 
-    const run = ++_scrollRun;
     const t0 = performance.now();
     const easeOut = (t: number) => 1 - Math.pow(1 - t, 3); // ease-out cubic
     const step = (now: number) => {
-        if (run !== _scrollRun) return;   // 途中で開幕へ戻された（_returnToOpening）
         const t = Math.min(1, (now - t0) / duration);
         axis.setProgress(container, startForward + delta * easeOut(t));
         if (t < 1) requestAnimationFrame(step);

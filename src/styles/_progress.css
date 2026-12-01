@@ -62,10 +62,13 @@ html[data-writing-mode="horizontal"] #progress-fill {
   gap: 1.4rem;
   writing-mode: horizontal-tb;
   pointer-events: none;        /* 余白部分のスクロール／タップは透過。下のボタンだけ拾う */
-  /* 開幕でないときは透明にするだけで、visibility: hidden にはしない：ボタンを Tab の停止先に残すため（本文末から Shift+Tab で
-     戻れる。フォーカスが来たら opening.ts が本文を頭へ戻して開幕を出す＝要件 08）。押せなくするのは下の pointer-events */
+  /* 開幕でないときは透明にしたうえで visibility: hidden にする＝ボタンが Tab の停止先から外れる（Tab で止まるのは、
+     いま画面に見えている部品だけ。要件 08）。消えるときはフェード（opacity）が終わってから hidden、出るときはすぐ visible
+     （visibility の遅延だけを開幕の側で 0 に戻す）。どちらも見た目の動きではないので、動きを減らす設定でもそのまま。
+     opacity の時間は先頭に置いたまま変えない：opening.ts がこの先頭の値を読んで「読み進める」のスクロール時間に使う */
   opacity: 0;
-  transition: opacity 0.45s ease;   /* 変えない：opening.ts がこの時間を読んで「読み進める」のスクロール時間に使う */
+  visibility: hidden;
+  transition: opacity 0.45s ease, visibility 0s linear 0.45s;
   /* 「読み進める」のアイコンを進行方向へ揺らす量（横書き＝下）。縦書きは下で左へ */
   --opening-nudge-x: 0px;
   --opening-nudge-y: 5px;
@@ -77,8 +80,10 @@ html[data-writing-mode="vertical"] #opening-affordance {
 
 html.at-opening #opening-affordance {
   opacity: 1;
+  visibility: visible;
+  transition-delay: 0s, 0s;   /* 出るときは visibility をすぐ切り替える（フェードだけが見える） */
 }
-/* 開幕でないとき：見えないボタンをマウス・タッチで押せないようにする（キーボードのフォーカスは止めない） */
+/* 開幕でないとき：フェードして消えるあいだ（まだ visibility: visible）も、マウス・タッチで押せないようにする */
 html:not(.at-opening) #opening-start,
 html:not(.at-opening) #opening-back {
   pointer-events: none;
@@ -189,10 +194,18 @@ html[data-writing-mode="vertical"] #opening-affordance .ic {
    進行＝下/戻る＝上の対応に合わせ読み進めるを末尾に置く）。CSS の order 分岐は持たない。
    縦横の違いはアイコンの向き（上の rotate）と揺れの向き（--opening-nudge-*）だけで表す。 */
 
-/* 開幕中は余白に浮く読書点マーカーを隠してアフォーダンスへ一本化する（端の戻るボタンは廃止済み）。 */
+/* 開幕中は余白に浮く読書点マーカーを隠してアフォーダンスへ一本化する（端の戻るボタンは廃止済み）。
+   隠れている間（開幕・背景鑑賞モード。鑑賞モードの opacity は _bg.css）は visibility: hidden にして、三角形を Tab の
+   停止先から外す（要件 08）。消えるときはフェードが終わってから hidden（遅延 0.45s）、出るときはすぐ visible（下の
+   #reading-anchor の遅延 0s）。見えなくなるときに三角形にあったフォーカスは tutorial.ts が移す */
 html.at-opening #reading-anchor {
   opacity: 0;
   pointer-events: none;
+}
+html.at-opening #reading-anchor,
+html.is-immersive #reading-anchor {
+  visibility: hidden;
+  transition-delay: 0s, 0.45s;
 }
 
 /* マーカーが隠れている間（開幕アフォーダンス中・背景鑑賞モード）は、掴み手の三角形も操作不可にする
@@ -207,7 +220,8 @@ html.is-immersive .reading-anchor-cap {
 /* ===================================================
    読書点マーカー（tutorial.ts が #main-container 基準の px で進行軸位置＋直交 span を設定）
    縦書き：本文表示エリア上下端の三角形（▽/△）＋それを結ぶ縦線。横書き：左右端の三角形（▷/◁）＋横線。
-   いずれも三角は常時表示・線はドラッグ中のみ表示。線は pointer-events:none で本文スクロールを妨げない。掴み手は三角形のみ。
+   いずれも三角は常時表示・線は動かしているあいだだけ表示（ドラッグ・キーボードのフォーカス・設定のスライダー）。
+   線は pointer-events:none で本文スクロールを妨げない。掴み手は三角形のみ（読み始め側の三角はキーボードでも動かせる＝tutorial.ts）。
    横書きの形状・向きの分岐は本ファイル末尾の html[data-writing-mode="horizontal"] 群
 =================================================== */
 :root {
@@ -219,18 +233,24 @@ html.is-immersive .reading-anchor-cap {
   --reading-anchor-margin: 9px;
 }
 
-/* 配置コンテナ（ゼロ幅。子は left:0 を中心線として配置） */
+/* 配置コンテナ（ゼロ幅。子は left:0 を中心線として配置）。
+   DOM では #main-container の中（本文のすぐ後ろ。Tab の順のため）にあるが、position: fixed なので位置は画面が基準。
+   本文の器の書字方向（縦書きでは vertical-rl）を受け継がないよう横書きに戻す（線の inset-block などが物理の上下で効く前提） */
 #reading-anchor {
   position: fixed;
   width: 0;
   z-index: 15;
+  writing-mode: horizontal-tb;
   pointer-events: none;
   opacity: 1;
-  /* 開幕（html.at-opening で opacity:0）から本文へ出るとき、アフォーダンスのフェードに合わせて滑らかに現す */
-  transition: opacity 0.45s ease;
+  visibility: visible;
+  /* 開幕（html.at-opening で opacity:0）から本文へ出るとき、アフォーダンスのフェードに合わせて滑らかに現す。
+     visibility は出るときすぐ切り替える（遅延 0s。消えるときの遅延は上の html.at-opening / is-immersive の規則） */
+  transition: opacity 0.45s ease, visibility 0s linear 0s;
 }
 
-/* 連結の縦線：ドラッグ中のみ表示（#reading-anchor.dragging で opacity 切替） */
+/* 連結の縦線：ドラッグ中・キーボードのフォーカスがあるあいだ（:focus-visible）・設定のスライダーで動かしているあいだと
+   止めてから少し（tutorial.ts が .is-adjusting を付け外し）だけ表示 */
 .reading-anchor-line {
   position: absolute;
   inset-block: 0;
@@ -242,7 +262,9 @@ html.is-immersive .reading-anchor-cap {
   transition: opacity 0.15s ease;
   pointer-events: none;
 }
-#reading-anchor.dragging .reading-anchor-line {
+#reading-anchor.dragging .reading-anchor-line,
+#reading-anchor.is-adjusting .reading-anchor-line,
+#reading-anchor:has(.reading-anchor-cap:focus-visible) .reading-anchor-line {
   opacity: 1;
 }
 /* ドラッグ中：掴んでいることを示す grabbing カーソル（手のひらツール） */

@@ -91,7 +91,8 @@ for (const vp of [SP, { width: 1280, height: 800 }]) {
             return range.getBoundingClientRect().height > parseFloat(getComputedStyle(el).fontSize) * 2;
         }).map((el) => (el.textContent ?? '').trim()));
         expect(wrapped).toEqual([]);
-        const rows = await page.locator('#settings-popup .settings-row').evaluateAll((els) => els.map((row) => {
+        // ラジオの行（fieldset）だけを見る（.settings-row__opts を持つのはラジオの行。スライダーの行は持たない）
+        const rows = await page.locator('#settings-popup fieldset.settings-row').evaluateAll((els) => els.map((row) => {
             const label = row.querySelector('.settings-row__label')!.getBoundingClientRect();
             const opts = row.querySelector('.settings-row__opts')!.getBoundingClientRect();
             const body = row.closest('.sheet-body')!.getBoundingClientRect();

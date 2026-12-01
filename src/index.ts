@@ -45,7 +45,7 @@ import './styles/toc.css';
 import './styles/toc-page.css';
 import './styles/_sheet.css';
 import * as storage from './core/storage';
-import { loadSettings, removeSettings, saveSetting, saveSettings, PRESETS } from './core/settings-model';
+import { loadReadingAnchor, loadSettings, removeSettings, saveReadingAnchor, saveSetting, saveSettings, PRESETS } from './core/settings-model';
 import { withQuery } from './core/query';
 import { hasEffectivePreview } from './core/preview';
 import { versionKind, type VersionKind } from './core/changelog';
@@ -977,6 +977,7 @@ function initWorldLinks(): void {
 
 // 設定シート（ui/settings-panel。markup は templates/parts/settings.html＝本文ページと同じ断片）の host を目次用に結ぶ。
 // 目次は本文を持たないので CSS 変数・<html data-writing-mode> へは反映せず、保存だけ（目次が縦書きになる事故が構造的に起きない）。
+// 「読書点の位置」のスライダーも保存だけ（読書点のマーカーは本文ページにしか無い）。
 // PC では開いている間、ページ全体を本文の見本（#idx-preview）にして、選んだ設定をそこへ写す。
 // 「設定を初期値に戻す」は表示設定 5 項目と読書点のキーを消す（removeSettings。本文側は既定値を書くが、読み手が null を
 // 既定へ倒すので読者にとっては同値。e2e/settings-reset.spec.ts）。
@@ -997,6 +998,9 @@ function initSettings(): void {
             refreshRecords();
             applyStoryStage();
         },
+        // 読書点の位置：目次にはマーカーが無いので保存だけ（本文を開いたとき settings.ts が読んで反映する）
+        readingAnchor: loadReadingAnchor,
+        setReadingAnchor: (percent) => { saveReadingAnchor(percent); },
     });
     const btn = document.getElementById('idx-btn-settings');
     const preview = document.getElementById('idx-preview');

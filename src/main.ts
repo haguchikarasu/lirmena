@@ -25,6 +25,7 @@
  *   settings : init(callbacks): void / getSettings(): Settings
  *   device   : init(callbacks?: { onDeviceChange?: (d: 'pc' | 'sp') => void }): void
  *   tutorial : init(): void / openIfFirstVisit(): boolean（初回ガイドは init では出ない。順序はここが決める）
+ *              showAnchorChange(): void（設定のスライダーで読書点が変わったとき。settings の onReadingAnchorChange から）
  *   firstrun : init(callbacks: { onDone: () => void }): void（初回の読み方選択。出す/出さないに関わらず onDone を1回呼ぶ）
  *   opening  : init(): void / update(progress: number): void
  *   pan      : init(): void
@@ -165,6 +166,7 @@ async function _bootstrapSec(story: StoryData, ep: number, sec: number): Promise
         onClearReached: () => bookmark.clearReached(),
         onClearRead: () => bookmark.clearRead(),                // 読破とオートセーブ（core/storage）
         onWritingModeChange: () => _onWritingModeChange(mainContainer),
+        onReadingAnchorChange: () => tutorial.showAnchorChange(),   // 設定のスライダー：マーカー・背景・線
     });
     device.init({ onDeviceChange: () => _onDeviceChange(mainContainer) });
     bookmark.init();
@@ -287,6 +289,7 @@ async function _bootstrapAfterword(story: StoryData, vol: number): Promise<void>
         onClearReached: () => bookmark.clearReached(),
         onClearRead: () => bookmark.clearRead(),                // 読破とオートセーブ（core/storage）
         onWritingModeChange: () => _onWritingModeChange(mainContainer),
+        onReadingAnchorChange: () => tutorial.showAnchorChange(),   // 設定のスライダー：マーカー・背景・線
     });
     device.init({ onDeviceChange: () => _onDeviceChange(mainContainer) });
     bookmark.init();

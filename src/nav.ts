@@ -5,7 +5,14 @@
  *       sec 末尾（またはあとがき末尾）到達の検知と読了記録。
  * export: init(opts?: NavOptions), initAfterword(vol), update(), updateAfterword(), goPrev(), arm(), resetReadDetection()
  *         type NavOptions = { onReadRecorded?: () => void }
- * 依存: axis.ts / state.ts / bookmark.ts / transition.ts
+ * 依存: axis.ts / state.ts / bookmark.ts / transition.ts / body-focus.ts（見えなくなった末尾のボタンのフォーカスを本文へ移す）
+ *
+ * ── 末尾のボタンの Tab 停止（両モード共通・要件 08） ─────────────────
+ *   #btn-container-end の中のリンク・ボタン（次へ・あとがき・感想窓口）は、画面（#main-container の表示範囲）に
+ *   入っているあいだだけ Tab で止まる（出ているあいだは tabindex="-1"）。Tab では本文を動かさない＝末尾のボタンへは
+ *   End などのスクロールのキーで末尾へ行ってから Tab で入る。画面から出た時点でフォーカスがそこにあれば本文へ移す。
+ *   見張りは IntersectionObserver 1 つ（_wireEndFocus）。感想窓口の器（#btn-share-group）の hidden は feedback.ts が外すが、
+ *   交差の変化として拾うので feedback を import しない。
  *
  * ── 本文モード（init / update / goPrev） ──────────────────────────
  *   進行 #btn-next（読み終わり端）:
@@ -42,6 +49,7 @@ import * as axis from './axis';
 import * as state from './state';
 import * as bookmark from './bookmark';
 import * as transition from './transition';
+import { focusBody } from './body-focus';
 
 let _btnNext!: HTMLAnchorElement;
 let _btnAfterword: HTMLAnchorElement | null = null;
@@ -65,6 +73,13 @@ function afterwordLabel(vol: number): string {
 
 // sec 末尾到達判定のしきい値（px）。スクロール端のサブピクセル誤差を吸収する。
 const END_EPSILON = 4;
+
+// 末尾のボタンの Tab 停止を切り替える見張り（_wireEndFocus。init し直したら前の見張りを止める）
+let _endObservers: Array<IntersectionObserver | MutationObserver> = [];
+// 末尾の導線のうち、Tab で止まりうる部品（リンクは href の有無にかかわらず含める：#btn-next の href は init の後に入る）
+const END_FOCUSABLE = 'a, button';
+// 末尾の器（#btn-container-end）を見張る刻み（交差の割合 5% ごと）。WebKit で末尾のボタンの出入りを拾うため（_wireEndFocus）
+const END_THRESHOLDS = Array.from({ length: 21 }, (_, i) => i / 20);
 
 // 当ページの読了を記録済みかのガード（多重記録防止）
 let _readRecorded = false;
@@ -94,6 +109,7 @@ export function init(opts: NavOptions = {}): void {
     if (_btnAfterword) _wireLeave(_btnAfterword, state.getAfterwordUrlIfEndOfVolume);
 
     _wireScroll();
+    _wireEndFocus();
 }
 
 // あとがきモードで初期化。afterword モード時の click ハンドラを設定する。
@@ -110,6 +126,7 @@ export function initAfterword(vol: number): void {
     if (_btnAfterword) _btnAfterword.hidden = true;
 
     _wireScroll();
+    _wireEndFocus();
 }
 
 // リンクのふつうのクリック（と Enter）を、離脱フェードつきの遷移に差し替える。
@@ -123,6 +140,60 @@ function _wireLeave(a: HTMLAnchorElement, getUrl: () => string | null): void {
         e.preventDefault();
         transition.leave(url);
     });
+}
+
+// 末尾のボタン（#btn-container-end の中のリンク・ボタン）を、画面（#main-container の表示範囲）に入っているあいだだけ
+// Tab で止まるようにする（要件 08「Tab で止まるのは、いま画面に見えている部品だけ」）。init / initAfterword が呼ぶ。
+//   - 入ったら tabindex を外す（リンクとボタンの既定に戻る）、出たら tabindex="-1"
+//   - 出た時点でフォーカスがそこにあれば本文へ移す（見えなくなった部品にフォーカスを残さない。body-focus.ts）
+//   - 見張るのは IntersectionObserver 1 つ（root は #main-container。対象は末尾のボタンと器 #btn-container-end）。通知が来たら
+//     全ボタンを矩形で決め直す（WebKit の報告の誤りを避けるため。下の sync の注記）。末尾のボタンが後から足されたとき・
+//     hidden の付け外し（あとがき・感想窓口）は MutationObserver で拾って決め直す
+//   - 最初は止まらない（tabindex="-1"）で始め、交差の通知で外す（本文の頭で開いた直後に末尾へ Tab が飛ばないように）
+// IntersectionObserver が無い環境では何もしない（ボタンはいつも Tab で止まる＝以前の動き）。
+// _wireEndFocus(): void
+function _wireEndFocus(): void {
+    for (const o of _endObservers) o.disconnect();
+    _endObservers = [];
+    const end = document.getElementById('btn-container-end');
+    const container = document.getElementById('main-container');
+    if (!end || !container || typeof IntersectionObserver !== 'function') return;
+    const watched = new Set<HTMLElement>();
+    // 画面に入っているかは、通知の値（isIntersecting）ではなく、その時点の矩形で決め直す。WebKit は縦書きの器の中の
+    // 横書きの flex の子（末尾のボタン）を「交差 0」と報告し、入っても通知が来ない（2026-12-01 に Playwright の WebKit で
+    // 確かめた。器の #btn-container-end は正しく報告される）。そこで器も END_THRESHOLDS の刻みで見張り、通知のたびに
+    // 全ボタンの矩形を測る（WebKit ではこの刻みの粗さで切り替わる。ほかのブラウザはボタン自身の通知で切り替わる）
+    const sync = (): void => {
+        const c = container.getBoundingClientRect();
+        for (const el of watched) {
+            if (!el.isConnected) { watched.delete(el); continue; }
+            const r = el.getBoundingClientRect();
+            const inView = r.width > 0 && r.height > 0
+                && r.right > c.left && r.left < c.right && r.bottom > c.top && r.top < c.bottom;
+            if (inView) {
+                el.removeAttribute('tabindex');
+            } else {
+                el.tabIndex = -1;
+                if (document.activeElement === el && !focusBody()) el.blur();
+            }
+        }
+    };
+    const io = new IntersectionObserver(sync, { root: container, threshold: END_THRESHOLDS });
+    io.observe(end);
+    const watch = (): void => {
+        for (const el of end.querySelectorAll<HTMLElement>(END_FOCUSABLE)) {
+            if (watched.has(el)) continue;
+            watched.add(el);
+            el.tabIndex = -1;
+            io.observe(el);
+        }
+        sync();
+    };
+    // 末尾のボタンが後から足されたとき・hidden が変わったとき（あとがき・感想窓口）も決め直す
+    const mo = new MutationObserver(watch);
+    _endObservers = [io, mo];
+    watch();
+    mo.observe(end, { childList: true, subtree: true, attributes: true, attributeFilter: ['hidden'] });
 }
 
 // scroll リスナの共通結線。init / initAfterword の両方で1度だけ呼ぶ。

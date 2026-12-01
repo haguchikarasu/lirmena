@@ -31,7 +31,7 @@ const clickConfirmed = async (btn: HTMLButtonElement | undefined): Promise<void>
     spy.mockRestore();
 };
 
-const NOOP = { onClearBookmarks: () => {}, onClearReached: () => {}, onClearRead: () => {}, onWritingModeChange: () => {} };
+const NOOP = { onClearBookmarks: () => {}, onClearReached: () => {}, onClearRead: () => {}, onWritingModeChange: () => {}, onReadingAnchorChange: () => {} };
 const cssVar = () => document.documentElement.style.getPropertyValue('--reading-anchor');
 
 beforeEach(() => {
@@ -356,7 +356,8 @@ describe('表示設定の行順（要件 06-4）', () => {
     // （Tab で止まるのが行ごとに 1 つ・矢印キーで選ぶ、はブラウザの動き＝e2e/settings-radio.spec.ts）
     it('各行は fieldset で、名前は legend、選択肢は同じ name のラジオ。開いた時点で行ごとに 1 つ選ばれている', () => {
         init(NOOP);
-        const rows = [...document.querySelectorAll('.settings-row')];
+        // ラジオの行（fieldset）。最後の「読書点の位置」はスライダーの行で、下の別の検査が見る
+        const rows = [...document.querySelectorAll('fieldset.settings-row')];
         expect(rows.map((r) => r.tagName)).toEqual(['FIELDSET', 'FIELDSET', 'FIELDSET', 'FIELDSET', 'FIELDSET']);
         expect(rows.map((r) => r.firstElementChild?.tagName)).toEqual(['LEGEND', 'LEGEND', 'LEGEND', 'LEGEND', 'LEGEND']);
         const names = rows.map((r) => [...new Set([...r.querySelectorAll<HTMLInputElement>('input[type="radio"]')].map((i) => i.name))]);
@@ -367,10 +368,25 @@ describe('表示設定の行順（要件 06-4）', () => {
             .toEqual(['horizontal', 'on', 'serif', 'medium', 'normal']);
     });
 
-    it('書字方向→段落の空行→フォント→文字の大きさ→文字の太さ の順に並ぶ', () => {
+    it('書字方向→段落の空行→フォント→文字の大きさ→文字の太さ→読書点の位置 の順に並ぶ', () => {
         init(NOOP);
         const labels = [...document.querySelectorAll('.settings-row__label')].map((el) => el.textContent);
-        expect(labels).toEqual(['書字方向', '段落の空行', 'フォント', '文字の大きさ', '文字の太さ']);
+        expect(labels).toEqual(['書字方向', '段落の空行', 'フォント', '文字の大きさ', '文字の太さ', '読書点の位置']);
+    });
+
+    // 本文の host：スライダーを動かすと、その場で読書点を保存・CSS 変数へ反映し、マーカーと背景を動かす合図
+    // （onReadingAnchorChange。main.ts が tutorial へつなぐ）を送る。スライダーは左が 0＝保存値 100（読み始め側）
+    it('本文：スライダーを動かすと読書点が保存・反映され、onReadingAnchorChange が呼ばれる（スライダー 70 → 保存値 30）', () => {
+        let calls = 0;
+        init({ ...NOOP, onReadingAnchorChange: () => { calls++; } });
+        const range = document.querySelector<HTMLInputElement>('#settings-popup input[type="range"]')!;
+        expect(range.value).toBe('55');
+        range.value = '70';
+        range.dispatchEvent(new Event('input', { bubbles: true }));
+        expect(getReadingAnchor()).toBe(30);
+        expect(localStorage.getItem('lirmena.readingAnchor')).toBe('30');
+        expect(cssVar()).toBe('30%');
+        expect(calls).toBe(1);
     });
 });
 
@@ -396,6 +412,7 @@ describe('クリアボタンの3系統 callback ルーティング＋confirm 承
             onClearReached: () => { calls.reached++; },
             onClearRead: () => { calls.read++; },
             onWritingModeChange: () => {},
+            onReadingAnchorChange: () => {},
         });
         return calls;
     };
@@ -501,7 +518,7 @@ describe('プリセットの適用と選択表示（要件 06-4）', () => {
     const activeCards = () =>
         [...document.querySelectorAll('.settings-preset__btn.active .settings-preset__name')].map((el) => el.textContent);
     const activeRowValues = () =>
-        [...document.querySelectorAll('.settings-row')].map((row) => row.querySelector('input:checked')?.parentElement?.textContent ?? null);
+        [...document.querySelectorAll('fieldset.settings-row')].map((row) => row.querySelector('input:checked')?.parentElement?.textContent ?? null);
     const clickOpt = (text: string) =>
         [...document.querySelectorAll<HTMLButtonElement>('.settings-opt')].find((b) => b.textContent === text)?.click();
 

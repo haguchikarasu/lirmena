@@ -10,6 +10,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installDialogStub } from './test-support/dialog-stub';
 import * as tutorial from './tutorial';
+import * as settings from './settings';
 
 const KEY = 'lirmena.tutorialSeen';
 // カードの矩形（jsdom は常に 0 を返すので代用する）
@@ -177,5 +178,162 @@ describe('初回ガイド：閉じたあとのフォーカス', () => {
         tutorial.open();
         click(q('.tutorial-close'));
         expect(document.activeElement).toBe(document.body);
+    });
+});
+
+// ── 読書点をキーボードで動かす（仕様：読み始め側の三角だけが Tab の停止先。画面の向きのとおりに動く） ──
+// 値は大きいほど読み始め側（縦書き＝右、横書き＝上）。1 回 2%、Shift つきで 10%。Ctrl・Alt・Meta つきは受けない。
+// 縦書きの ↑↓・横書きの ←→ は受けない（keyscroll に任せる）。
+describe('読書点のキー：解釈（resolveAnchorKey）', () => {
+    const k = (key: string, mode: 'vertical' | 'horizontal', mods: Partial<{ shift: boolean; ctrl: boolean; alt: boolean; meta: boolean }> = {}) =>
+        tutorial.resolveAnchorKey({ key, shift: false, ctrl: false, alt: false, meta: false, mode, ...mods });
+
+    it('縦書きは → で増やし ← で減らす（画面の右＝読み始め側）', () => {
+        expect(k('ArrowRight', 'vertical')).toBe(2);
+        expect(k('ArrowLeft', 'vertical')).toBe(-2);
+    });
+    it('横書きは ↑ で増やし ↓ で減らす（画面の上＝読み始め側）', () => {
+        expect(k('ArrowUp', 'horizontal')).toBe(2);
+        expect(k('ArrowDown', 'horizontal')).toBe(-2);
+    });
+    it('Shift つきは 10%', () => {
+        expect(k('ArrowRight', 'vertical', { shift: true })).toBe(10);
+        expect(k('ArrowDown', 'horizontal', { shift: true })).toBe(-10);
+    });
+    it('縦書きの ↑↓・横書きの ←→ は受けない', () => {
+        expect(k('ArrowUp', 'vertical')).toBeNull();
+        expect(k('ArrowDown', 'vertical')).toBeNull();
+        expect(k('ArrowLeft', 'horizontal')).toBeNull();
+        expect(k('ArrowRight', 'horizontal')).toBeNull();
+    });
+    it('Ctrl・Alt・Meta つきは受けない', () => {
+        expect(k('ArrowRight', 'vertical', { ctrl: true })).toBeNull();
+        expect(k('ArrowUp', 'horizontal', { alt: true })).toBeNull();
+        expect(k('ArrowUp', 'horizontal', { meta: true })).toBeNull();
+    });
+    it('矢印以外は受けない', () => {
+        for (const key of [' ', 'Enter', 'Home', 'End', 'PageUp', 'PageDown', 'Tab']) expect(k(key, 'vertical')).toBeNull();
+    });
+});
+
+describe('読書点のキー：マーカーの上で押す', () => {
+    const ANCHOR_KEY = 'lirmena.readingAnchor';
+    // 読書点の起点は settings の現在値（モジュールの状態）なので、毎回 start に揃えてから始める
+    function setupMarker(mode: 'vertical' | 'horizontal', start = 45): { top: HTMLButtonElement; bottom: HTMLButtonElement; status: HTMLElement } {
+        settings.setReadingAnchor(start);
+        localStorage.removeItem(ANCHOR_KEY);
+        document.documentElement.setAttribute('data-writing-mode', mode);
+        document.body.innerHTML =
+            '<main id="main-container" tabindex="-1"><article id="scene-content"></article><div id="reading-anchor" hidden></div></main>' +
+            '<p id="reading-anchor-status" aria-live="polite"></p>';
+        tutorial.init();
+        return {
+            top: document.querySelector<HTMLButtonElement>('.reading-anchor-cap--top')!,
+            bottom: document.querySelector<HTMLButtonElement>('.reading-anchor-cap--bottom')!,
+            status: document.getElementById('reading-anchor-status')!,
+        };
+    }
+    function press(el: Element, key: string, mods: KeyboardEventInit = {}): KeyboardEvent {
+        const e = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...mods });
+        el.dispatchEvent(e);
+        return e;
+    }
+    afterEach(() => {
+        vi.useRealTimers();
+        document.documentElement.removeAttribute('data-writing-mode');
+        document.documentElement.className = '';
+    });
+
+    it('読み始め側の三角だけが Tab の停止先で、名前は「読書点を移動（矢印キーで動かせます）」。もう一方は読み上げから隠す', () => {
+        const { top, bottom } = setupMarker('vertical');
+        expect(top.hasAttribute('tabindex')).toBe(false);
+        expect(top.getAttribute('aria-label')).toBe('読書点を移動（矢印キーで動かせます）');
+        expect(top.hasAttribute('aria-hidden')).toBe(false);
+        expect(bottom.getAttribute('tabindex')).toBe('-1');
+        expect(bottom.getAttribute('aria-hidden')).toBe('true');
+    });
+
+    it('縦書きで → を押すと 2% 増えて保存され、キーは preventDefault される', () => {
+        const { top } = setupMarker('vertical', 45);
+        const e = press(top, 'ArrowRight');
+        expect(e.defaultPrevented).toBe(true);
+        expect(localStorage.getItem(ANCHOR_KEY)).toBe('47');
+        expect(document.documentElement.style.getPropertyValue('--reading-anchor')).toBe('47%');
+    });
+
+    it('横書きで Shift+↓ は 10% 減る。0 未満にはならない', () => {
+        const { top } = setupMarker('horizontal', 5);
+        press(top, 'ArrowUp');                 // 5 → 7
+        expect(localStorage.getItem(ANCHOR_KEY)).toBe('7');
+        press(top, 'ArrowDown', { shiftKey: true });
+        expect(localStorage.getItem(ANCHOR_KEY)).toBe('0');
+    });
+
+    it('100 を超えない', () => {
+        const { top } = setupMarker('horizontal', 95);
+        press(top, 'ArrowUp', { shiftKey: true });
+        expect(localStorage.getItem(ANCHOR_KEY)).toBe('100');
+    });
+
+    it('受けないキー（縦書きの ↓・Ctrl つき）は preventDefault せず、値も変えない', () => {
+        const { top } = setupMarker('vertical');
+        expect(press(top, 'ArrowDown').defaultPrevented).toBe(false);
+        expect(press(top, 'ArrowRight', { ctrlKey: true }).defaultPrevented).toBe(false);
+        expect(localStorage.getItem(ANCHOR_KEY)).toBeNull();
+    });
+
+    it('動かした向きを見えない知らせに書き、1 秒ほどで消す（数値は読ませない）', () => {
+        vi.useFakeTimers();
+        const { top, status } = setupMarker('vertical');
+        press(top, 'ArrowRight');
+        expect(status.textContent).toBe('読書点を読み始め側へ動かしました');
+        press(top, 'ArrowLeft');
+        expect(status.textContent).toBe('読書点を読み終わり側へ動かしました');
+        vi.advanceTimersByTime(1500);
+        expect(status.textContent).toBe('');
+    });
+
+    it('開幕へ戻ったとき、読書点にあったフォーカスは「読み進める」へ移る', async () => {
+        const { top } = setupMarker('horizontal');
+        document.body.insertAdjacentHTML('afterbegin', '<button id="opening-start" type="button">読み進める</button>');
+        top.focus();
+        expect(document.activeElement).toBe(top);
+        document.documentElement.classList.add('at-opening');
+        await Promise.resolve();   // MutationObserver の通知を待つ
+        expect(document.activeElement?.id).toBe('opening-start');
+    });
+
+    it('鑑賞モードに入ったとき、読書点にあったフォーカスは本文へ移る（本文は Tab の停止先に残さない）', async () => {
+        const { top } = setupMarker('horizontal');
+        top.focus();
+        document.documentElement.classList.add('is-immersive');
+        await Promise.resolve();
+        const body = document.getElementById('scene-content')!;
+        expect(document.activeElement).toBe(body);
+        document.documentElement.classList.remove('is-immersive');
+        top.focus();
+        expect(body.hasAttribute('tabindex')).toBe(false);
+    });
+
+    it('隠れている最中（消えるフェードの間）に読書点へフォーカスが来たら、その場で移す', () => {
+        const { top } = setupMarker('horizontal');
+        document.body.insertAdjacentHTML('afterbegin', '<button id="opening-start" type="button">読み進める</button>');
+        document.documentElement.classList.add('at-opening');
+        top.focus();
+        expect(document.activeElement?.id).toBe('opening-start');
+        document.documentElement.className = 'is-immersive';
+        top.focus();
+        expect(document.activeElement).toBe(document.getElementById('scene-content'));
+    });
+});
+
+describe('チュートリアルの文：読書点は動かせる', () => {
+    it('設定の「読書点の位置」とキーボードでも動かせることを書いている', () => {
+        setup();
+        tutorial.open();
+        click(q('.tutorial-next'));
+        click(q('.tutorial-next'));
+        expect(q('.tutorial-title').textContent).toBe('読書点は動かせる');
+        expect(q('.tutorial-text').innerHTML).toContain('<em>設定</em>の「読書点の位置」や、キーボード（Tab で選んで矢印キー）でも動かせます。');
     });
 });

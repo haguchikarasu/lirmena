@@ -301,6 +301,12 @@ dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }
 .settings-opt--small { font-size: 0.75rem; }
 .settings-opt--large { font-size: 1.125rem; }
 .settings-opt--bold { font-weight: 700; }
+/* 読書点の位置（スライダーの行。<p>＋<label for>＋<input type="range">）。名前の置き方はほかの行と同じ（.settings-row）。
+   スライダーはブラウザ標準のものに色（accent-color）を付けるだけ。高さ 44px＝押せる範囲。
+   両端の小さい文字（左＝読み始め側・右＝読み終わり側）はスライダーのすぐ下に寄せる */
+.settings-row--range { display: grid; }
+.settings-row--range input[type="range"] { inline-size: 100%; block-size: 44px; margin: 0; accent-color: var(--sheet-accent); cursor: pointer; }
+.settings-range__ends { display: flex; justify-content: space-between; margin-block-start: -6px; font-size: 0.6875rem; color: var(--sheet-dim); }
 /* 文字が大きくて、名前の列を取ると選択肢が入らない幅では、名前を選択肢の上に置く。
    条件はシートの中の幅を字の大きさで測る（em）。既定の文字サイズでは幅 320px の画面（中の幅 288px＝18em）でも当たらない */
 @container (max-width: 17em) {

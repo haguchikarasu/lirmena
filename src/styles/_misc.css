@@ -1,4 +1,17 @@
-/* _misc.css — loading / error-message */
+/* _misc.css — loading / error-message / sr-only */
+
+/* 読み上げ専用（見えない）。本文ページの知らせ（#reading-anchor-status。tutorial.ts が書く）に使う。
+   目次の .idx-sr-only（toc.css）と同じ書き方 */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
 
 /* ===================================================
    ローディング（main.ts が hidden 属性を付与して非表示にする）

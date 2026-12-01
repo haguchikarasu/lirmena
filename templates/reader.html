@@ -151,8 +151,8 @@
        aria-label と小さい文字は同じ語に揃える（src/opening-shell.test.ts が見る）。
        <main> より前に置く：Tab は DOM の順に動くので、開幕で最初の Tab が「もどる」「読み進める」に止まる
        （後ろに置くと、目の前のこの 2 つを飛び越えて本文末の「次へ」に先に止まる）。画面に固定して重ねる器なので、
-       置き場所で見た目は変わらない。開幕でないときは透明になるだけで、Tab の停止先には残る＝本文末から Shift+Tab で
-       戻ってくると、opening.ts が本文を頭へ戻して開幕を出す（要件 08） -->
+       置き場所で見た目は変わらない。開幕でないときはフェードのあと visibility: hidden になり（_progress.css）、
+       Tab の停止先からも外れる（Tab で止まるのは、いま画面に見えている部品だけ。要件 08） -->
   <aside id="opening-affordance">
     <p id="opening-label"></p>
     <button id="opening-back" type="button" aria-label="もどる">
@@ -165,11 +165,17 @@
     </button>
   </aside>
 
-  <!-- メインコンテナ（本文ページの読書エリア A/C/D） -->
-  <main id="main-container">
+  <!-- メインコンテナ（本文ページの読書エリア A/C/D）。
+       tabindex="-1"：中に Tab で止まる部品が無いとき、ブラウザはスクロールする器そのものを Tab の停止先にする。それを止める
+       （Tab では本文を動かさない。本文を動かすのはスクロールのキー＝keyscroll.ts。要件 08） -->
+  <main id="main-container" tabindex="-1">
     <!-- 本文先頭の黒い余白（開幕）。中身を持たない余白なので <div>。長さは CSS（.btn-container）が決める -->
     <div id="btn-container-start" class="btn-container"></div>
     <article id="scene-content" hidden></article>
+    <!-- 読書点マーカー（tutorial.ts が三角形と線を生成し、#main-container 基準の px で配置する。position: fixed なので
+         置き場所で見た目は変わらない）。本文のすぐ後ろ・末尾の導線の前に置く＝Tab の順が「本文 → 読書点 → 末尾のボタン →
+         メニュー」になる。読み始め側の三角がキーボードで動かせるボタンなので、読み上げから隠さない -->
+    <div id="reading-anchor" hidden></div>
     <!-- 本文末の進む導線。Tab の順は DOM の順（正の tabindex で前へ出さない。要件 08） -->
     <nav id="btn-container-end" class="btn-container" aria-label="ページ送り">
       <!-- 進む導線はページを移るのでリンク。行き先（href）は nav.ts が入れる（公開状態で決まるので雛形には書かない） -->
@@ -261,7 +267,9 @@
        tutorial.ts が STEPS から生成する（参照する #tutorial-title も）。デバイス×書字方向は
        html[data-device][data-writing-mode] で CSS が解決 -->
   <dialog id="tutorial-popup" aria-labelledby="tutorial-title"></dialog>
-  <div id="reading-anchor" aria-hidden="true" hidden></div>
+  <!-- 読書点をキーで動かしたときの読み上げ用の知らせ（tutorial.ts が書き、1 秒ほどで消す。見えない）。
+       読み込み時から置いておく（あとから足した live region は、最初の知らせを読み上げないことがある） -->
+  <p id="reading-anchor-status" class="sr-only" aria-live="polite"></p>
 
   <!-- 暗転オーバーレイ（transition.ts が .fading をトグル。class="fading" 初期値＝到着フェードイン用） -->
   <div id="transition-overlay" class="fading" aria-hidden="true"></div>

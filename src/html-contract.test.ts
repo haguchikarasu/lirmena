@@ -14,7 +14,10 @@
  *   - <nav> には名前がある（aria-label か aria-labelledby）。本文シェルと断片で <nav> にしてよいのは、ページを移る
  *     導線を持つ所だけ（ボタンを並べただけの所を「ナビゲーション」と読み上げさせない）
  *   - 本文シェル：開幕の「もどる」「読み進める」が <main> より前にある（開幕で最初の Tab が止まる先）、
- *     「読み込み中」に role を付けない（一時的な表示を読み上げさせない）
+ *     「読み込み中」に role を付けない（一時的な表示を読み上げさせない）、読書点マーカーは本文のすぐ後ろ・末尾の導線の前
+ *     （Tab の順）で読み上げから隠さない、<main> は tabindex="-1"（器そのものを Tab の停止先にしない）、読書点の知らせの
+ *     live region が最初からある
+ *   - 設定の断片：「読書点の位置」のスライダーの行が「文字の太さ」の下・消去ボタンの上にあり、左端が「読み始め側」
  *   - 版種別スイッチ（目次・タイトルページ）は <legend> で始まる <fieldset> で、中は <label> で包んだチェックボックス
  *   - CSS：user-select の宣言の直前に、同じ値の -webkit-user-select がある（Safari は接頭辞つきしか読まない）
  *   - CSS：用語集（_glossary.css）の :focus-visible の規則で輪郭線を消さない。タイトルページのボタンのホバーは
@@ -166,6 +169,48 @@ describe('HTML の書き方の契約（全シェル・全断片）', () => {
         expect(ids.indexOf('opening-back')).toBeGreaterThan(-1);
         expect(ids.indexOf('opening-back')).toBeLessThan(ids.indexOf('opening-start'));
         expect(ids.indexOf('opening-start')).toBeLessThan(ids.indexOf('main-container'));
+    });
+
+    // Tab の順は「本文 → 読書点 → 末尾のボタン → メニュー」（DOM の順）。読書点の位置は fixed なので置き場所で見た目は変わらない
+    it('本文シェル：読書点マーカー（#reading-anchor）は #scene-content のすぐ後ろ・#btn-container-end の前にあり、読み上げから隠さない', () => {
+        const tags = openTags(read('templates/reader.html'));
+        const ids = tags.map(idOf).filter((id): id is string => id !== undefined);
+        const i = ids.indexOf('reading-anchor');
+        expect(i).toBeGreaterThan(-1);
+        expect(ids[i - 1]).toBe('scene-content');
+        expect(ids[i + 1]).toBe('btn-container-end');
+        expect(tags.find(t => idOf(t) === 'reading-anchor')).not.toMatch(/\saria-hidden/);
+    });
+
+    // 器の中に Tab で止まる部品が無いとき、ブラウザがスクロールする器そのものを Tab の停止先にするのを止める
+    it('本文シェル：<main id="main-container"> は tabindex="-1"', () => {
+        const tag = openTags(read('templates/reader.html')).find(t => idOf(t) === 'main-container');
+        expect(tag).toMatch(/^<main\s/);
+        expect(tag).toMatch(/\stabindex="-1"/);
+    });
+
+    // 読書点をキーで動かしたときの知らせ。読み込み時から HTML にないと、最初の知らせを読み上げないことがある
+    it('本文シェル：読書点の知らせ（#reading-anchor-status）は最初から aria-live="polite" で、見えないクラスが付いている', () => {
+        const tag = openTags(read('templates/reader.html')).find(t => idOf(t) === 'reading-anchor-status');
+        expect(tag).toMatch(/\saria-live="polite"/);
+        expect(tag).toMatch(/\sclass="sr-only"/);
+        expect(read('src/styles/_misc.css')).toMatch(/\.sr-only\s*\{/);
+    });
+
+    // 設定シート：「読書点の位置」は「文字の太さ」の行の下・消去ボタンの上。左が「読み始め側」（0）、右が「読み終わり側」（100）
+    it('設定の断片：「読書点の位置」のスライダーの行が「文字の太さ」の下・消去ボタンの上にある', () => {
+        const html = stripNonMarkup(read('templates/parts/settings.html'));
+        const weight = html.indexOf('name="fontWeight"');
+        const row = html.indexOf('settings-row--range');
+        const data = html.indexOf('class="settings-data"');
+        expect(weight).toBeGreaterThan(-1);
+        expect(row).toBeGreaterThan(weight);
+        expect(data).toBeGreaterThan(row);
+        const input = /<input type="range" id="([\w-]+)" min="0" max="100" step="1">/.exec(html);
+        expect(input).not.toBeNull();
+        expect(html).toContain(`<label class="settings-row__label" for="${input![1]}">読書点の位置</label>`);
+        const ends = [...html.slice(row, data).matchAll(/<span>([^<]+)<\/span>/g)].map(m => m[1]);
+        expect(ends).toEqual(['読み始め側', '読み終わり側']);
     });
 
     it('本文シェル：「読み込み中」に role を付けない', () => {

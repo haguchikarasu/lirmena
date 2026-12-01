@@ -4,11 +4,11 @@
  *       ここは「選ばれたら host に伝える」「host の現在値から選択状態（ラジオの checked、プリセットの .active・aria-pressed）を
  *       描き直す」だけを行う。
  *       値の保存・画面への反映は持たない（ページごとに違うので host が持つ）：
- *         本文（settings.ts）… 保存＋CSS 変数と <html data-writing-mode> への反映＋読書位置の復元
- *         目次（index.ts）  … 保存だけ（目次は本文を持たないので反映しない）
+ *         本文（settings.ts）… 保存＋CSS 変数と <html data-writing-mode> への反映＋読書位置の復元（読書点はマーカーと背景も動かす）
+ *         目次（index.ts）  … 保存だけ（目次は本文を持たないので反映しない。読書点のマーカーも無い）
  * export: type SettingsPanelHost
  *         init(host: SettingsPanelHost): void
- *         refresh(): void   — host.current() から選択状態を描き直す（シートの外で値が変わったとき）
+ *         refresh(): void   — host の現在値から選択状態と読書点のスライダーを描き直す（シートの外で値が変わったとき）
  *         open(opener?: HTMLElement | null, opts?: { detent?: Detent }): void / close(): void / isOpen(): boolean
  * 依存: core/settings-model（型とプリセット定義）、ui/sheet（器の開閉）、ui/confirm（消す・戻す前の確認）。
  *       DOM（#settings-popup と断片の data-* 属性）。
@@ -20,6 +20,12 @@
  *       伝えるのは change＝値が変わったときだけ（もう選ばれているものを押しても何も起きない）。
  *       行の中の矢印キーとラベルのタップはブラウザが change にする
  *   .settings-preset                     … プリセットのカードの器。カードは PRESETS からここで組む（定義の単一の源を保つ）
+ *   .settings-row--range input[type=range] … 読書点の位置（0〜100）。動かしている間（input）その場で host.setReadingAnchor に
+ *       渡す（保存・反映は host。本文はマーカーと背景もその場で動く）。値の向きの換算は _flipAnchor の 1 か所：
+ *       保存値は「大きいほど読み始め側」（読み始め端を基準にした位置）、スライダーは普通のグラフと同じく左が 0
+ *       （左端＝読み始め側・右端＝読み終わり側）なので、スライダーの値 = 100 − 保存値。
+ *       今の値への揃え直しは refresh() が持ち、open() で開くたびと「初期値に戻す」のあとに呼ぶ（シートの外＝マーカーの
+ *       ドラッグ・キーで変わった値を拾う。シートはモーダルなので、開いている間にシートの外で値は変わらない）
  *   .settings-action[data-action]        … clear-bookmarks / clear-reached / clear-read / reset
  *   [data-sheet-close]                   … 閉じる（ui/sheet が結ぶ）
  * 4 つのボタン（栞・既読・読破を消す、設定を初期値に戻す）はどれも取り消せないので、ui/confirm の確認で
@@ -34,6 +40,7 @@ import { confirmDialog } from './confirm';
 
 // SettingsPanelHost: パネルの操作をページへ伝える口。select / preset / reset は保存と反映まで済ませてから戻ること
 // （戻ったあとパネルは current() を読み直して選択状態を描く）。
+// readingAnchor / setReadingAnchor は読書点の保存値（0〜100・大きいほど読み始め側）でやり取りする（スライダーの向きはパネルが換算する）。
 export type SettingsPanelHost = {
     current: () => Settings;
     select: (key: keyof Settings, value: string) => void;
@@ -42,12 +49,22 @@ export type SettingsPanelHost = {
     clearBookmarks: () => void;
     clearReached: () => void;
     clearRead: () => void;
+    readingAnchor: () => number;
+    setReadingAnchor: (percent: number) => void;
 };
 
 let _popup: HTMLDialogElement | null = null;
 let _host: SettingsPanelHost | null = null;
 let _opts: HTMLInputElement[] = [];
 let _presets: Array<{ btn: HTMLButtonElement; id: PresetId }> = [];
+let _anchorRange: HTMLInputElement | null = null;
+
+// 読書点の保存値 ⇔ スライダーの値の換算（どちら向きにも同じ式）。保存値は読み始め端を基準にした位置（大きいほど読み始め側）、
+// スライダーは普通のグラフと同じく左が 0（左端＝読み始め側＝保存値 100）なので、100 から引く。
+// _flipAnchor(value: number): number
+function _flipAnchor(value: number): number {
+    return 100 - value;
+}
 
 // #settings-popup の断片に結線する。断片が無いページ（器が無い・差し込み漏れ）では何もしない。
 // 呼び直してもよい（テストが毎回新しい断片を差し込んで呼ぶ）。
@@ -58,6 +75,7 @@ export function init(host: SettingsPanelHost): void {
     _popup = el instanceof HTMLDialogElement ? el : null;
     _opts = [];
     _presets = [];
+    _anchorRange = null;
     if (!_popup) return;
     const popup = _popup;
     sheet.init(popup);
@@ -71,6 +89,13 @@ export function init(host: SettingsPanelHost): void {
             refresh();
         });
     }
+
+    const range = popup.querySelector<HTMLInputElement>('.settings-row--range input[type="range"]');
+    _anchorRange = range;
+    range?.addEventListener('input', () => {
+        const v = Number(range.value);
+        if (Number.isFinite(v)) _host?.setReadingAnchor(_flipAnchor(v));
+    });
 
     _onAction(popup, 'clear-bookmarks', () =>
         _confirmAndRun('保存した栞をすべて削除しますか？', '削除する', () => _host?.clearBookmarks()));
@@ -88,10 +113,12 @@ export function init(host: SettingsPanelHost): void {
     refresh();
 }
 
-// host.current() から設定行のラジオの checked とプリセットの .active・aria-pressed を描き直す。
+// host.current() から設定行のラジオの checked とプリセットの .active・aria-pressed を描き直し、
+// host.readingAnchor() から読書点のスライダーの値を揃える（値の向きは _flipAnchor）。
 // refresh(): void
 export function refresh(): void {
     if (!_host) return;
+    if (_anchorRange) _anchorRange.value = String(Math.round(_flipAnchor(_host.readingAnchor())));
     const current = _host.current();
     for (const radio of _opts) {
         radio.checked = (current[radio.name as keyof Settings] as string) === radio.value;
@@ -110,8 +137,11 @@ export function refresh(): void {
 // open(opener?: HTMLElement | null, opts?: { detent?: sheet.Detent }): void / close(): void / isOpen(): boolean
 // opener には閉じたときにフォーカスを戻す要素を渡す（本文＝#menu-toggle。メニューの項目は閉じたパネルの中にいる）。
 // detent を省くと断片の段（fit）。目次はスマホで 'full' を渡す（見本を出さないので全画面で開く。要件 06-7）。
+// 開く前に refresh() で今の値へ揃える（読書点はシートの外＝マーカーのドラッグ・キーで変わる）。
 export function open(opener?: HTMLElement | null, opts: { detent?: sheet.Detent } = {}): void {
-    if (_popup) sheet.open(_popup, { opener, detent: opts.detent });
+    if (!_popup) return;
+    refresh();
+    sheet.open(_popup, { opener, detent: opts.detent });
 }
 
 export function close(): void {

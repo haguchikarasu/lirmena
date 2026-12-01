@@ -2,7 +2,11 @@
  * tutorial.ts
  * 責務: 読書点（基準点）チュートリアル。常時アンカーマーカーの表示とドラッグ移動、初回ガイドのカルーセル。
  * export: init(): void ／ open(opts?: { opener?: HTMLElement | null }): void ／ openIfFirstVisit(): boolean ／ reposition(): void
- * 依存: axis.ts（進行軸・書字方向の解決）／ settings.ts（読書点の所有者。ドロップ時に setReadingAnchor() で永続化）
+ *         showAnchorChange(): void … 読書点がマーカーの外（設定のスライダー）で変わったとき：置き直し・背景の追従・線を少し表示
+ *         resolveAnchorKey(input: AnchorKeyInput): number | null … キーの解釈だけの純関数（読書点を何 % 動かすか。テストからも使う）
+ *         type AnchorKeyInput
+ * 依存: axis.ts（進行軸・書字方向の解決）／ settings.ts（読書点の所有者。ドロップ・キーで setReadingAnchor() を呼んで永続化）／
+ *       body-focus.ts（鑑賞モードで見えなくなった三角形のフォーカスを本文へ移す。opening.ts・nav.ts と共有）
  *
  * 読書点の値の所在（要件 06-12 / 06-4）:
  *   基準点の位置は CSS 変数 --reading-anchor（本文表示幅＝#main-container 幅基準の連続 %）を単一の源とする。
@@ -12,13 +16,32 @@
  *   - #main-container の box を基準に px で配置する（bg.ts の読書点と同一基準を保つため CSS % 直指定はしない）。
  *     進行軸の位置（縦書き=left／横書き=top）に加え、直交軸の span（縦書き=top/height／横書き=left/width）も
  *     #main-container の rect に合わせる（マーカー＝本文表示エリアの進行直交端いっぱい）。配置軸の解決は axis が担う。
- *   - 見た目は「本文表示エリア両端の三角形（縦書き=上下▽/△／横書き=左右▷/◁、常時表示）＋それを結ぶ線（ドラッグ中のみ表示）」。
+ *   - 見た目は「本文表示エリア両端の三角形（縦書き=上下▽/△／横書き=左右▷/◁、常時表示）＋それを結ぶ線（動かしているあいだだけ表示：ドラッグ中・キーボードのフォーカス中・スライダーで動かしたあと少し）」。
  *     線(.reading-anchor-line)は pointer-events: none（本文スクロールを妨げない）。形状・向きの切替は CSS（html[data-writing-mode]）。
  *   - ドラッグの掴み手は両端の三角形(.reading-anchor-cap、pointer-events を持つ <button>)。tutorial.ts が線・三角形を
  *     生成して #reading-anchor に追加する。どちらの三角形からでもドラッグ開始できる。
  *   - 進行軸方向（縦書き=左右／横書き=上下）にドラッグで自由移動。ドラッグ中は --reading-anchor をライブ更新し、#main-container に
  *     合成 scroll イベントを dispatch して bg.ts のクロスフェード中点を即追従させる（bg を import しない＝疎結合）。
  *   - ドロップ時に settings.setReadingAnchor() で連続値を永続化（スナップ・丸めなし）。
+ *   - #reading-anchor は DOM の上で #scene-content のすぐ後ろ・#btn-container-end の前にある（templates/reader.html）＝Tab の順は
+ *     「本文 → 読書点 → 末尾のボタン → メニュー」。位置は fixed なので置き場所で見た目は変わらない。
+ *
+ * キーボード（要件 08）:
+ *   - Tab で止まるのは読み始め側の三角（.reading-anchor-cap--top。tabindex を付けない＝ボタンの既定）だけ。名前は
+ *     「読書点を移動（矢印キーで動かせます）」。もう一方の三角は tabindex="-1" で、読み上げからも隠す（aria-hidden）。
+ *   - 開幕と鑑賞モードのあいだは CSS が visibility: hidden にする＝Tab で止まらない（_progress.css。JS で tabindex は切り替えない）。
+ *     見えなくなったとき三角にフォーカスがあれば移す：開幕へ戻ったら「読み進める」（#opening-start）、鑑賞モードなら本文
+ *     （<html> の class を MutationObserver で見る。_onRootClass）。
+ *   - フォーカスがあるとき、画面の向きのとおりに動かす（resolveAnchorKey）：縦書きは → で増やし ← で減らす、横書きは ↑ で
+ *     増やし ↓ で減らす（値は大きいほど読み始め側）。1 回 2%、Shift つきで 10%。0〜100 に収める（settings がクランプ）。
+ *     Ctrl・Alt・Meta つきと、縦書きの ↑↓・横書きの ←→ は受けない（keyscroll.ts が本文を動かす）。受けたキーは
+ *     preventDefault（keyscroll は defaultPrevented を見て手を引く）。動かしたらドラッグと同じく置き直して合成 scroll を送る。
+ *   - 動かしたら見えない知らせ（#reading-anchor-status。aria-live="polite"）に向きだけを書き、ANNOUNCE_MS で消す（数値は読ませない）。
+ *   - キーボードのフォーカスがあるあいだ（:focus-visible）は結ぶ線を出す（CSS）。
+ *
+ * 設定のスライダー（ui/settings-panel）で読書点が変わったときは、settings.ts の onReadingAnchorChange を main.ts が
+ *   showAnchorChange() へつなぐ（settings → tutorial の import は張れない＝tutorial が settings を読むので循環する）。
+ *   置き直し・合成 scroll に加え、#reading-anchor に .is-adjusting を付けて線を出し、最後の変化から ADJUST_LINE_MS で外す。
  *
  * 初回ガイド: KEY_TUTORIAL_SEEN 未設定時のみ表示し、表示後フラグを立てる。判定と表示は openIfFirstVisit() が持ち、
  *   init() では出さない（呼ぶ順序は main.ts が決める＝読み方ダイアログ firstrun.ts の後に開く）。
@@ -42,6 +65,7 @@
 
 import * as axis from './axis';
 import * as settings from './settings';
+import { focusBody } from './body-focus';
 
 // 全シェルの <head> early ブロック（localStorage の代用品）もこのキー名を持つ＝改名するときは両方直す（design/architecture.md）
 const KEY_TUTORIAL_SEEN = 'lirmena.tutorialSeen';
@@ -53,10 +77,35 @@ const IMG_BASE = `${import.meta.env.BASE_URL}img/tutorial/`;
 // カード高の頭打ち算出に使う。
 const OVERLAY_PAD = 24;
 
+// 読書点のキー操作：1 回で動かす量（%）と、Shift つきの量。
+const KEY_STEP = 2;
+const KEY_STEP_SHIFT = 10;
+// 読み上げの知らせを消すまで（ms）。消しておくと、同じ向きへ続けて動かしたときも書き直しになる。
+const ANNOUNCE_MS = 1000;
+// 設定のスライダーで動かしたあと、結ぶ線を出しておく長さ（ms）。動かしている間は出たまま（変化のたびに延ばす）。
+const ADJUST_LINE_MS = 1200;
+// 読み始め側の三角の名前（キーボードで動かせることを含める）。
+const CAP_LABEL = '読書点を移動（矢印キーで動かせます）';
+
 let _marker: HTMLElement | null = null;
 let _container: HTMLElement | null = null;
 let _dragging = false;
 let _activeGrip: HTMLElement | null = null;
+let _topCap: HTMLButtonElement | null = null;
+let _status: HTMLElement | null = null;
+let _announceTimer = 0;
+let _adjustTimer = 0;
+let _rootObserver: MutationObserver | null = null;
+
+// 読書点のキーの解釈に要る入力（keyscroll.ts の KeyInput と同じ形）。
+export interface AnchorKeyInput {
+    key: string;
+    shift: boolean;
+    ctrl: boolean;
+    alt: boolean;
+    meta: boolean;
+    mode: axis.WritingMode;
+}
 
 // ── 初回ガイド（カルーセル） ─────────────────────────────────────────
 type FigureKind = 'anchor' | 'drag' | 'menu';
@@ -84,7 +133,7 @@ const STEPS: Step[] = [
     {
         badge: '読書点',
         title: '読書点は動かせる',
-        body: '三角形を<em>つまんでドラッグ</em>すると、読書点を好きな位置に動かせます。ご自身が<em>普段文章を追いかけている場所</em>に置いてお使いください。',
+        body: '三角形を<em>つまんでドラッグ</em>すると、読書点を好きな位置に動かせます。ご自身が<em>普段文章を追いかけている場所</em>に置いてお使いください。<em>設定</em>の「読書点の位置」や、キーボード（Tab で選んで矢印キー）でも動かせます。',
         figure: 'drag',
     },
     {
@@ -121,11 +170,13 @@ let _cardMinH = 0;   // 全ステップ最大のカード自然高（px）。0 �
 let _headMinH = 0;   // 全ステップ最大の見出し帯の高さ（px）。head を固定してメディア帯（絵）の位置を揃える
 let _resizeTimer = 0;
 
-// 常時アンカーを表示してドラッグを結線し、ガイドの器を組み立て、初回ならガイドを出す。main.ts が起動時に呼ぶ。
+// 常時アンカーを表示してドラッグ・キーを結線し、ガイドの器を組み立てる（初回のガイドは openIfFirstVisit）。main.ts が起動時に呼ぶ。
 // init(): void
 export function init(): void {
     _container = document.getElementById('main-container');
     _marker = document.getElementById('reading-anchor');
+    _status = document.getElementById('reading-anchor-status');
+    _topCap = null;
     _buildShell();
 
     if (_marker && _container) {
@@ -137,17 +188,101 @@ export function init(): void {
             const cap = document.createElement('button');
             cap.type = 'button';
             cap.className = `reading-anchor-cap reading-anchor-cap--${pos}`;
-            cap.tabIndex = -1; // ドラッグ専用。無操作のタブ停止を増やさない
-            cap.setAttribute('aria-label', '読書点を移動');
             cap.addEventListener('pointerdown', _onPointerDown);
+            if (pos === 'top') {
+                // 読み始め側：キーボードで動かせる（Tab の停止先＝ボタンの既定のまま）
+                cap.setAttribute('aria-label', CAP_LABEL);
+                cap.addEventListener('keydown', _onCapKeyDown);
+                _topCap = cap;
+                // 隠れるフェードの 0.45 秒（visibility: hidden になる前）は、まだ Tab が三角に止まりうる。
+                // 止まったら、class が変わったときと同じ先へ移す（opening.ts の開幕のボタンと同じ安全網）
+                cap.addEventListener('focus', _onRootClass);
+            } else {
+                // 読み終わり側：ドラッグ専用。Tab で止めず、同じ働きの部品を 2 度読ませない
+                cap.tabIndex = -1;
+                cap.setAttribute('aria-hidden', 'true');
+            }
             _marker.appendChild(cap);
         }
 
         _marker.hidden = false;
         _positionMarker();
         window.addEventListener('resize', _positionMarker);
+
+        _rootObserver?.disconnect();
+        _rootObserver = new MutationObserver(_onRootClass);
+        _rootObserver.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
     }
 
+}
+
+// キーの組み合わせと書字方向から、読書点を何 % 動かすかを決める（正＝読み始め側へ）。受けないキーは null。
+// 縦書きは → ＋・← −、横書きは ↑ ＋・↓ −（画面の向きのとおり。値は大きいほど読み始め側＝縦書きは右、横書きは上）。
+// 量は KEY_STEP、Shift つきで KEY_STEP_SHIFT。Ctrl・Alt・Meta つきと、縦書きの ↑↓・横書きの ←→ は null（keyscroll に任せる）。
+// resolveAnchorKey(input: AnchorKeyInput): number | null
+export function resolveAnchorKey(input: AnchorKeyInput): number | null {
+    if (input.ctrl || input.alt || input.meta) return null;
+    const vertical = input.mode === 'vertical';
+    const plus = vertical ? 'ArrowRight' : 'ArrowUp';
+    const minus = vertical ? 'ArrowLeft' : 'ArrowDown';
+    const step = input.shift ? KEY_STEP_SHIFT : KEY_STEP;
+    if (input.key === plus) return step;
+    if (input.key === minus) return -step;
+    return null;
+}
+
+// 読書点がマーカーの外（設定のスライダー）で変わったとき、main.ts から呼ばれる（settings の onReadingAnchorChange）。
+// マーカーを置き直し、背景を追従させ（合成 scroll）、結ぶ線を出す。線は最後の変化から ADJUST_LINE_MS で消す。
+// showAnchorChange(): void
+export function showAnchorChange(): void {
+    if (!_marker || !_container) return;
+    _positionMarker();
+    _container.dispatchEvent(new Event('scroll'));
+    _marker.classList.add('is-adjusting');
+    window.clearTimeout(_adjustTimer);
+    const marker = _marker;
+    _adjustTimer = window.setTimeout(() => marker.classList.remove('is-adjusting'), ADJUST_LINE_MS);
+}
+
+// 読み始め側の三角でのキー：resolveAnchorKey が受けたキーだけ preventDefault して、読書点を動かす。
+// 開幕・鑑賞モードの間は三角が見えない（CSS が visibility: hidden）のでフォーカスは来ないが、念のため受けない。
+// _onCapKeyDown(e: KeyboardEvent): void
+function _onCapKeyDown(e: KeyboardEvent): void {
+    const root = document.documentElement.classList;
+    if (root.contains('at-opening') || root.contains('is-immersive')) return;
+    const delta = resolveAnchorKey({ key: e.key, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey, mode: axis.getMode() });
+    if (delta === null) return;
+    e.preventDefault();
+    settings.setReadingAnchor(settings.getReadingAnchor() + delta);
+    _positionMarker();
+    _container?.dispatchEvent(new Event('scroll'));
+    _announce(delta > 0 ? '読書点を読み始め側へ動かしました' : '読書点を読み終わり側へ動かしました');
+}
+
+// 見えない知らせ（#reading-anchor-status）に書き、ANNOUNCE_MS で消す。
+// _announce(text: string): void
+function _announce(text: string): void {
+    if (!_status) return;
+    _status.textContent = text;
+    window.clearTimeout(_announceTimer);
+    const status = _status;
+    _announceTimer = window.setTimeout(() => { status.textContent = ''; }, ANNOUNCE_MS);
+}
+
+// <html> の class が変わったとき（開幕・鑑賞モードの出入り）と、隠れている最中の三角にフォーカスが来たとき
+// （消えるフェードの間）：見えなくなった三角にフォーカスがあれば移す。
+// 開幕へ戻ったら「読み進める」（開幕で目の前にある部品。opening.ts の #opening-start）、鑑賞モードなら本文へ。
+// _onRootClass(): void
+function _onRootClass(): void {
+    if (!_topCap || document.activeElement !== _topCap) return;
+    const root = document.documentElement.classList;
+    if (root.contains('at-opening')) {
+        const start = document.getElementById('opening-start');
+        if (start) { start.focus({ preventScroll: true }); return; }
+        if (!focusBody()) _topCap.blur();
+    } else if (root.contains('is-immersive')) {
+        if (!focusBody()) _topCap.blur();
+    }
 }
 
 // まだ見ていなければ初回ガイドを開く。開いたら true、既に見ていて何もしなければ false。

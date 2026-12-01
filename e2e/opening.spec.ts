@@ -139,24 +139,13 @@ for (const mode of MODES) {
         });
 
         // E9：開幕でないときは見えず、押せず、キーボードでも入れない。先頭へ戻すと再び出る
-        // E12：Tab は HTML に書いた順に動き、止まった部品が画面に映る位置へ本文が動く（要件 08）。Shift+Tab は同じ停止先を
-        // 逆順にたどり、本文の位置も行きと同じになる（開幕のボタンへ戻れば本文は頭へ戻る）。
+        // E12：Tab で止まるのは、いま画面に見えている部品だけ。Tab では本文は動かない（要件 08）。開幕では
+        // 「もどる」→「読み進める」→ メニュー で、読書点（開幕のあいだは隠れている）と末尾のボタン（画面の外）には止まらない。
+        // Shift+Tab は同じ停止先を逆順にたどる。本文が開幕を抜けてからの Tab は reading-anchor.spec.ts が見る。
         // 目次から入る（直接開くと「読書記録抑止中」の札が出て、札が先に止まる＝下の E13）
-        // ブラウザの既定の差（読者に害はない）を 2 つ吸収する。どちらも「押せるものへ順に届く」という意図は変えない：
-        //   - Firefox はスクロールする器（#main-container）にも Tab が止まる（Bugzilla 1069739）。器に止まった回だけ、もう 1 回押して読み飛ばす
-        //   - WebKit は既定で Tab がリンク（<a>。共有の 2 つ）に止まらない（Safari の既定と同じ）。WebKit では停止先の期待から
-        //     リンクの 2 つだけを外す（ボタンの並びと Shift+Tab の逆順は同じに見る）。Windows 版の Playwright WebKit では
-        //     Alt+Tab・Control+Tab などでもリンクに止まらなかった（2026-11-27 に確かめた）ので、押し方では吸収できない
-        // 画面に映っているかは矩形で見る：WebKit の IntersectionObserver が縦書きの器の中の横書き flex の子を「交差 0」と返し、
-        // それで判定する toBeInViewport が偽になるため。矩形は「全体がビューポートの中」を求める（toBeInViewport の既定の 1px より厳しい）
-        test(`E12 Tab は「もどる」→「読み進める」→ 本文末 → メニューの順に進み、Shift+Tab で同じ道を戻る（${mode}）`, async ({ page, browserName }) => {
-            const press = async (shift: boolean): Promise<void> => {
-                const key = shift ? 'Shift+Tab' : 'Tab';
-                await page.keyboard.press(key);
-                if (browserName === 'firefox' && await page.evaluate(() => document.activeElement?.id === 'main-container')) {
-                    await page.keyboard.press(key);
-                }
-            };
+        // 以前は Firefox がスクロールする器（#main-container）にも Tab を止めていた（Bugzilla 1069739）が、器に tabindex="-1" を
+        // 付けたので、その読み飛ばしは要らない
+        test(`E12 開幕の Tab は「もどる」→「読み進める」→ メニューで、本文は頭のまま。Shift+Tab で同じ道を戻る（${mode}）`, async ({ page }) => {
             await setupRoutes(page);
             await setWritingMode(page, mode);
             await gotoToc(page);
@@ -164,41 +153,31 @@ for (const mode of MODES) {
             await expect(page.locator('html')).toHaveClass(/\bat-opening\b/);
             await expect(page.locator('#badge-hold')).toBeHidden();
 
-            // 止まった部品の id と、そのときの状態（開幕かどうか・本文の位置が頭か末尾か）を読む。
-            // 位置は「頭」か「本文末（頭を離れている）」に丸める（フォーカスに合わせた移動量はブラウザが決めるので px では比べない）
+            // 止まった部品の id。止まった部品は読書点の三角（id が無い）なら 'reading-anchor-cap' と書く
             const stop = async (): Promise<string> => {
-                await expect.poll(async () => page.evaluate(() => document.activeElement?.id ?? '')).not.toBe('');
-                const id = await page.evaluate(() => document.activeElement!.id);
-                const opening = id.startsWith('opening-');
-                // 開幕のボタンに止まったら本文は頭にあり、開幕が出ている（スクロールの通知を待つ）
-                if (opening) await expect(page.locator('html')).toHaveClass(/\bat-opening\b/);
+                const id = await page.evaluate(() => {
+                    const a = document.activeElement;
+                    if (a?.classList.contains('reading-anchor-cap')) return 'reading-anchor-cap';
+                    return a?.id ?? '';
+                });
                 const { progress, range } = await position(page);
                 expect(range, '本文が短すぎて位置を区別できない').toBeGreaterThan(50);
-                const where = progress <= 4 ? '頭' : '本文末';
-                await expect.poll(async () => {
-                    const b = await page.locator(`#${id}`).boundingBox();
-                    const vp = page.viewportSize()!;
-                    if (!b || b.width === 0 || b.height === 0) return false;
-                    return b.x >= -1 && b.y >= -1 && b.x + b.width <= vp.width + 1 && b.y + b.height <= vp.height + 1;
-                }, { message: `#${id} の全体が画面に映っている` }).toBe(true);
-                return `${id}@${where}`;
+                expect(progress, `${id} に止まっても本文は頭のまま`).toBeLessThanOrEqual(4);
+                await expect(page.locator('html'), '開幕のまま').toHaveClass(/\bat-opening\b/);
+                return id;
             };
 
-            const links = ['btn-share-x@本文末', 'btn-share-marshmallow@本文末'];
-            const expected = [
-                'opening-back@頭', 'opening-start@頭',
-                'btn-next@本文末', ...links, 'menu-toggle@本文末',
-            ].filter((s) => browserName !== 'webkit' || !links.includes(s));
+            const expected = ['opening-back', 'opening-start', 'menu-toggle'];
             const forward: string[] = [];
             for (let i = 0; i < expected.length; i++) {
-                await press(false);
+                await page.keyboard.press('Tab');
                 forward.push(await stop());
             }
             expect(forward).toEqual(expected);
 
             const backward: string[] = [forward[forward.length - 1]];
             for (let i = 0; i < expected.length - 1; i++) {
-                await press(true);
+                await page.keyboard.press('Shift+Tab');
                 backward.push(await stop());
             }
             expect(backward, 'Shift+Tab は行きと同じ停止先を逆順にたどる').toEqual([...forward].reverse());
@@ -216,10 +195,10 @@ for (const mode of MODES) {
             await expect(page.locator('html')).toHaveClass(/\bat-opening\b/);
         });
 
-        // E14：「読み進める」で本文へ入ったあと、見えなくなったボタンにフォーカスが残らない。次の Tab は本文末へ進む。
-        // フォーカスは本文（#scene-content）へ移る：blur() で外すだけだと、次の Tab の起点がブラウザで違い、Firefox と WebKit では
-        // 開幕のボタンに止まって本文が頭へ巻き戻った（2026-11-27 に見つけて直した）
-        test(`E14 「読み進める」を Enter で押すとフォーカスが本文へ移り、次の Tab は本文末の「次へ」に止まる（${mode}）`, async ({ page }) => {
+        // E14：「読み進める」で本文へ入ったあと、見えなくなったボタンにフォーカスが残らない。次の Tab は本文の後ろの読書点へ進む
+        // （末尾の「次へ」は画面の外なので止まらない）。フォーカスは本文（#scene-content）へ移る：blur() で外すだけだと、
+        // 次の Tab の起点がブラウザで違う（2026-11-27 に見つけて直した。body-focus.ts）
+        test(`E14 「読み進める」を Enter で押すとフォーカスが本文へ移り、次の Tab は読書点に止まる（${mode}）`, async ({ page }) => {
             await openAtOpening(page, mode);
             const target = await readOnTarget(page);
             await startBtn(page).focus();
@@ -227,13 +206,15 @@ for (const mode of MODES) {
             await expectLandedAt(page, target);
             await expect(page.locator('#scene-content'), '見えないボタンにフォーカスを残さず、本文へ移す').toBeFocused();
             await expect(page.locator('#scene-content'), '本文には枠を出さない').toHaveCSS('outline-style', 'none');
+            const before = await position(page);
             await page.keyboard.press('Tab');
-            await expect(page.locator('#btn-next')).toBeFocused();
+            await expect(page.locator('#reading-anchor .reading-anchor-cap--top')).toBeFocused();
             await expect(page.locator('html'), '開幕へ巻き戻らない').not.toHaveClass(/at-opening/);
+            expect(Math.abs((await position(page)).progress - before.progress), 'Tab で本文は動かない').toBeLessThanOrEqual(1);
             expect(await page.locator('#scene-content').getAttribute('tabindex'), '本文を Tab の停止先・クリックのフォーカス先に残さない').toBeNull();
         });
 
-        // 開幕でないときのボタンは透明で、マウス・タッチでは押せない。キーボードのフォーカスは止めない（E12 が見る）
+        // 開幕でないときのボタンは、フェードのあと visibility: hidden になる＝マウス・タッチでは押せず、Tab でも止まらない
         test(`E9 開幕でないときはボタンが見えず押せない（${mode}）`, async ({ page }) => {
             await openAtOpening(page, mode);
             const target = await readOnTarget(page);
@@ -242,6 +223,8 @@ for (const mode of MODES) {
 
             const expectUnreachable = async (): Promise<void> => {
                 await expect(aff(page), '開幕の器が透明になる').toHaveCSS('opacity', '0');
+                await expect(aff(page), 'フェードのあと隠れる（Tab の停止先から外れる）').toHaveCSS('visibility', 'hidden');
+                await expect(startBtn(page)).toBeHidden();
                 for (const sel of ['#opening-start', '#opening-back']) {
                     const hitInside = await page.evaluate((s) => {
                         const b = document.querySelector<HTMLElement>(s)!.getBoundingClientRect();
