@@ -152,8 +152,8 @@ const FIXTURE_STORY_NO_PREVIEW = [
 
 // story.json fetch を fixture に差し替えるヘルパ。goto 前に呼ぶ。
 async function mockStoryJson(page: import('@playwright/test').Page, story: unknown): Promise<void> {
-    await page.route('**/story.json', (route: Route) => {
-        route.fulfill({
+    await page.route('**/story.json', async (route: Route) => {
+        await route.fulfill({
             status: 200,
             contentType: 'application/json',
             body: JSON.stringify(story),

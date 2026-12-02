@@ -18,6 +18,7 @@
 import { describe, it, expect } from "vitest";
 import { parse, type TextNode } from "./parser";
 import { buildNodes, shouldIndent } from "./renderer";
+import { required } from "./core/required";
 
 // 本文を parse し、シーンごとに <p> 要素だけを取り出す（blank が出す <br> は除く）
 function parasOf(text: string): HTMLParagraphElement[][] {
@@ -28,7 +29,7 @@ function parasOf(text: string): HTMLParagraphElement[][] {
 }
 
 // 単一シーンの本文から [段落テキスト, 字下げの有無] を並べる
-function indentMapOf(text: string): Array<[string, boolean]> {
+function indentMapOf(text: string): [string, boolean][] {
   const scenes = parasOf(text);
   expect(scenes).toHaveLength(1);
   return scenes[0].map((p) => [p.textContent ?? "", p.classList.contains("indent")]);
@@ -46,7 +47,7 @@ function onlyParaOf(text: string): HTMLParagraphElement {
 // （横書き＝.dq-v を隠す／縦書き＝.dq-h を隠す）を DOM 上で再現する。rt（ルビの読み・傍点）も除く。
 function visibleText(el: Element, mode: "horizontal" | "vertical"): string {
   const c = el.cloneNode(true) as Element;
-  c.querySelectorAll(mode === "vertical" ? ".dq-h, rt" : ".dq-v, rt").forEach((n) => n.remove());
+  c.querySelectorAll(mode === "vertical" ? ".dq-h, rt" : ".dq-v, rt").forEach((n) => { n.remove(); });
   return c.textContent ?? "";
 }
 
@@ -91,7 +92,7 @@ describe("renderer <p> への .indent 付与", () => {
 
   it("“ や 〝 で始まる段落にも付かない（書字方向に依らず原稿の字で判定する）", () => {
     const paras = parasOf("答えた。\n“雇い主”と呼んだ。\n〝雇い主〟と呼んだ。")[0];
-    expect(paras.map((p) => [[...(p.textContent ?? "")][0], p.className])).toEqual([
+    expect(paras.map((p) => [(p.textContent ?? "").charAt(0), p.className])).toEqual([
       ["答", "indent"],
       ["“", ""], // textContent の先頭は dq-h（原稿の字）。dq-v の 〝 は 2 文字目
       ["〝", ""],
@@ -193,7 +194,7 @@ describe("renderer 二重引用符の書字方向別表示（“ ” ⇔ 〝 〟
   });
 
   it("ルビの親文字の中でも出し分け、rt は ruby の最後の子のまま", () => {
-    const ruby = onlyParaOf("|“雇い主”《やといぬし》と呼ぶ。").querySelector("ruby")!;
+    const ruby = required(onlyParaOf("|“雇い主”《やといぬし》と呼ぶ。").querySelector("ruby"), "ruby");
     expect(ruby.lastElementChild?.tagName).toBe("RT");
     expect(ruby.lastElementChild?.textContent).toBe("やといぬし");
     expect(visibleText(ruby, "horizontal")).toBe("“雇い主”");
@@ -208,7 +209,7 @@ describe("renderer 二重引用符の書字方向別表示（“ ” ⇔ 〝 〟
   });
 
   it("縦中横の中は変換しない", () => {
-    const tcy = onlyParaOf("^“1”^日").querySelector(".tcy")!;
+    const tcy = required(onlyParaOf("^“1”^日").querySelector(".tcy"), ".tcy");
     expect(tcy.textContent).toBe("“1”");
     expect(tcy.querySelector(".dq-h, .dq-v")).toBeNull();
   });

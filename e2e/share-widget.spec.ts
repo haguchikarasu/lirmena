@@ -9,6 +9,7 @@
  */
 
 import { test, expect } from './_fixtures';
+import { required } from '../src/core/required';
 
 test('reader(01-01) で感想窓口が表示され X 共有 href に ep/sec が入る', async ({ page }) => {
     await page.goto('/lirmena/contents/01-01.html');
@@ -21,11 +22,12 @@ test('reader(01-01) で感想窓口が表示され X 共有 href に ep/sec が�
     const xBtn = page.locator('#btn-share-x');
     const href = await xBtn.getAttribute('href');
     expect(href).toBeTruthy();
-    expect(href!).toMatch(/^https:\/\/x\.com\/intent\/tweet\?text=/);
+    const shareHref = required(href, '#btn-share-x の href');
+    expect(shareHref).toMatch(/^https:\/\/x\.com\/intent\/tweet\?text=/);
     // encodeURIComponent('第1話') = %E7%AC%AC1%E8%A9%B1
-    expect(href!).toContain('%E7%AC%AC1%E8%A9%B1');
+    expect(shareHref).toContain('%E7%AC%AC1%E8%A9%B1');
     // encodeURIComponent('#1') = %231
-    expect(href!).toContain('%231');
+    expect(shareHref).toContain('%231');
 });
 
 // 「X でポスト」の X と「でポスト」の間（v4.2.2 の回帰防止）。縦書きは X を立てる upright が半角スペースまで

@@ -26,6 +26,7 @@ import type { Browser, Page, Route } from '@playwright/test';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { buildStageTable } from '../src/volumes';
+import { required } from '../src/core/required';
 import type { StoryData } from '../src/types';
 
 // stage 2 になる最小 fixture。vol1 は ep2-sec1 が未公開＝全 sec 公開ではないので afterword:false と整合する
@@ -61,8 +62,8 @@ const PNG_1X1 = Buffer.from(
 );
 
 async function mockStoryJson(page: Page, story: unknown): Promise<void> {
-    await page.route('**/story.json', (route: Route) => {
-        route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(story) });
+    await page.route('**/story.json', async (route: Route) => {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(story) });
     });
 }
 
@@ -258,7 +259,7 @@ async function recordHeroFrames(page: Page): Promise<void> {
                 const w = t.clientWidth;
                 Array.from(t.children).forEach((c) => {
                     const left = (c as HTMLElement).offsetLeft;
-                    if (left < t.scrollLeft + w - 1 && left + w > t.scrollLeft + 1) vis.push(c.querySelector('img')?.getAttribute('src') || '(なし)');
+                    if (left < t.scrollLeft + w - 1 && left + w > t.scrollLeft + 1) { const src = c.querySelector('img')?.getAttribute('src') ?? ''; vis.push(src !== '' ? src : '(なし)'); }
                 });
                 frames.push({ sl: t.scrollLeft, n: t.children.length, hit, src, vis });
             }
@@ -453,7 +454,8 @@ test.describe('目次のヒーロー：表紙ギャラリー', () => {
         await expect(dots(page)).toHaveCount(3);
 
         await page.evaluate(() => {
-            const t = document.getElementById('idx-hero-track')!;
+            const t = document.getElementById('idx-hero-track');
+            if (!t) throw new Error('idx-hero-track が無い');
             const older = document.getElementById('idx-hero-older') as HTMLButtonElement;
             older.click();
             t.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch' }));
@@ -480,7 +482,8 @@ test.describe('目次のヒーロー：表紙ギャラリー', () => {
 
         // 前半：縦の wheel と mouse の pointerdown の後でも行き先は残っている：同じタスクで押した 2 回目は行き先から測る
         await page.evaluate(() => {
-            const t = document.getElementById('idx-hero-track')!;
+            const t = document.getElementById('idx-hero-track');
+            if (!t) throw new Error('idx-hero-track が無い');
             const older = document.getElementById('idx-hero-older') as HTMLButtonElement;
             older.click();
             t.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 120 }));
@@ -499,7 +502,8 @@ test.describe('目次のヒーロー：表紙ギャラリー', () => {
         await expect(status(page)).toHaveText('完結の表紙（1 / 3）');
         await expect.poll(() => scrollPos(page)).toBe(0);
         const at = await page.evaluate(() => {
-            const t = document.getElementById('idx-hero-track')!;
+            const t = document.getElementById('idx-hero-track');
+            if (!t) throw new Error('idx-hero-track が無い');
             const older = document.getElementById('idx-hero-older') as HTMLButtonElement;
             older.click();
             t.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaX: 120 }));
@@ -530,10 +534,13 @@ test.describe('目次のヒーロー：表紙ギャラリー', () => {
         // 「前の巻」（行き先は第2巻）を押した直後に、読者の操作なしで送りを取り消す（同じ位置への瞬時の scrollTo）。
         // 絵が届いてブラウザが揃え直したときなどに、送りが行き先の手前で止まるのと同じ状態。押した直後の点（行き先）を返す
         const right = await page.evaluate(() => {
-            const t = document.getElementById('idx-hero-track')!;
+            const t = document.getElementById('idx-hero-track');
+            if (!t) throw new Error('idx-hero-track が無い');
             (document.getElementById('idx-hero-older') as HTMLButtonElement).click();
             t.scrollTo({ left: 0, behavior: 'instant' });
-            return Number((document.querySelector('#idx-hero-dots button[aria-current="true"]') as HTMLElement).dataset.pos);
+            const current = document.querySelector<HTMLElement>('#idx-hero-dots button[aria-current="true"]');
+            if (!current) throw new Error('現在の点（aria-current=true）が無い');
+            return Number(current.dataset.pos);
         });
         // 押した瞬間は行き先の点
         expect(right).toBe(1);
@@ -619,7 +626,7 @@ test.describe('目次のヒーロー：表紙ギャラリー', () => {
         expect(Math.max(...frames.map((f) => f.sl))).toBe(0);
         expect(frames.filter((f) => f.hit > 0)).toEqual([]);
         // 中央に見えている絵は、いつも今の stage（第2巻）の絵
-        expect(frames.filter((f) => f.src && !/vol02\/theme\/hero-wide\.avif$/.test(f.src))).toEqual([]);
+        expect(frames.filter((f) => f.src && !f.src.endsWith("vol02/theme/hero-wide.avif"))).toEqual([]);
         await expect(status(page)).toHaveText('');
     });
 
@@ -630,7 +637,7 @@ test.describe('目次のヒーロー：表紙ギャラリー', () => {
         await page.goto('/lirmena/');
         await expect(dots(page)).toHaveCount(2);
 
-        await track(page).evaluate((el) => el.scrollTo({ left: el.clientWidth, behavior: 'instant' }));
+        await track(page).evaluate((el) => { el.scrollTo({ left: el.clientWidth, behavior: 'instant' }); });
         await expect(status(page)).toHaveText('第1巻の表紙（2 / 2）');
         await expect(dots(page).nth(1)).toHaveAttribute('aria-current', 'true');
         await expect(dots(page).nth(0)).toHaveAttribute('aria-current', 'false');
@@ -639,7 +646,7 @@ test.describe('目次のヒーロー：表紙ギャラリー', () => {
         await expect(slideImg(page, 1)).toHaveAttribute('src', /vol01\/theme\/hero-wide\.avif$/);
 
         // 枠の途中で離しても、スナップでどちらかの枠に揃う（ここでは 3 割＝先頭へ戻る）
-        await track(page).evaluate((el) => el.scrollTo({ left: el.clientWidth * 0.3, behavior: 'instant' }));
+        await track(page).evaluate((el) => { el.scrollTo({ left: el.clientWidth * 0.3, behavior: 'instant' }); });
         await expect(status(page)).toHaveText('第2巻の表紙（1 / 2）');
         await expect.poll(() => snapped(page)).toBe(true);
         expect(await scrollPos(page)).toBe(0);
@@ -655,7 +662,9 @@ test.describe('目次のヒーロー：表紙ギャラリー', () => {
 
         const hit = await page.evaluate(() => {
             const center = (id: string) => {
-                const r = document.getElementById(id)!.getBoundingClientRect();
+                const rEl = document.getElementById(id);
+                if (!rEl) throw new Error('id が無い');
+                const r = rEl.getBoundingClientRect();
                 return [r.left + r.width / 2, r.top + r.height / 2] as const;
             };
             // ロゴの中央に当たるのは枠の側（ロゴは指とマウスを素通しする）
@@ -722,13 +731,25 @@ test.describe('目次のヒーロー：表紙ギャラリー', () => {
 
         await page.locator('#idx-hero-older').click();
         // 過去の巻の枠の地（::before）に、今の巻（第2巻）の絵が敷かれている
-        await expect.poll(() => slideImg(page, 1).evaluate((im) => getComputedStyle(im.parentElement!, '::before').backgroundImage))
+        await expect.poll(() => slideImg(page, 1).evaluate((im) => {
+            const parent = im.parentElement;
+            if (!parent) throw new Error('絵の親要素が無い');
+            return getComputedStyle(parent, '::before').backgroundImage;
+        }))
             .toMatch(/vol02\/theme\/hero-wide\.avif/);
         // 先頭の枠には敷かない
-        expect(await img(page).evaluate((im) => getComputedStyle(im.parentElement!, '::before').content)).toBe('none');
+        expect(await img(page).evaluate((im) => {
+            const parent = im.parentElement;
+            if (!parent) throw new Error('絵の親要素が無い');
+            return getComputedStyle(parent, '::before').content;
+        })).toBe('none');
         await expect(status(page)).toHaveText('第1巻の表紙（2 / 2）');
         // 届いたら地は消える
-        await expect.poll(() => slideImg(page, 1).evaluate((im) => getComputedStyle(im.parentElement!, '::before').content), { timeout: 10000 }).toBe('none');
+        await expect.poll(() => slideImg(page, 1).evaluate((im) => {
+            const parent = im.parentElement;
+            if (!parent) throw new Error('絵の親要素が無い');
+            return getComputedStyle(parent, '::before').content;
+        }), { timeout: 10000 }).toBe('none');
     });
 
     test('キーボード：ドットや送りボタンで移っても、フォーカスはヒーローの中に留まり ← → で続けて移れる', async ({ page }) => {
@@ -813,7 +834,9 @@ test.describe('目次のヒーロー：表紙ギャラリー', () => {
         }
         // スマホの幅でもロゴの上は枠の側に当たる
         expect(await phone.evaluate(() => {
-            const r = document.getElementById('idx-hero-logo')!.getBoundingClientRect();
+            const rEl = document.getElementById('idx-hero-logo');
+            if (!rEl) throw new Error('idx-hero-logo が無い');
+            const r = rEl.getBoundingClientRect();
             return !!document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)?.closest('#idx-hero-track');
         })).toBe(true);
         } finally {
@@ -844,7 +867,7 @@ test.describe('目次のヒーロー：表紙ギャラリー', () => {
         await page.keyboard.press('Enter');
         await expect(status(page)).toHaveText('第1巻の表紙（2 / 2）');
         // スクロールでも表紙が移る（払う操作の代わり）
-        await track(page).evaluate((el) => el.scrollTo({ left: 0, behavior: 'instant' }));
+        await track(page).evaluate((el) => { el.scrollTo({ left: 0, behavior: 'instant' }); });
         await expect(status(page)).toHaveText('第2巻の表紙（1 / 2）');
         } finally {
             await page.context().close();
@@ -869,7 +892,7 @@ test.describe('目次のヒーロー：表紙ギャラリー', () => {
         await expect(page.locator('#idx-hero-older')).toBeDisabled();
         await expect(page.locator('#idx-hero-newer')).toBeEnabled();
         expect(await statusLog(page)).toEqual(['第1巻の表紙（3 / 3）']);
-        await track(page).evaluate((el) => el.scrollTo({ left: el.clientWidth, behavior: 'instant' }));
+        await track(page).evaluate((el) => { el.scrollTo({ left: el.clientWidth, behavior: 'instant' }); });
         await expect(dots(page).nth(1)).toHaveAttribute('aria-current', 'true');
         await expect(status(page)).toHaveText('第2巻の表紙（2 / 3）');
         await expect(page.locator('#idx-hero-older')).toBeEnabled();
@@ -884,7 +907,11 @@ test.describe('目次のヒーロー：表紙ギャラリー', () => {
         await pageSettled(page);
         await expect(slideImg(page, 1)).toHaveAttribute('src', /vol01\/theme\/hero-wide\.avif$/, { timeout: 5000 });
         await expect.poll(() => slideImg(page, 1).evaluate((im) => (im as HTMLImageElement).complete)).toBe(true);
-        await expect.poll(() => slideImg(page, 1).evaluate((im) => getComputedStyle(im.parentElement!, '::before').content)).toBe('none');
+        await expect.poll(() => slideImg(page, 1).evaluate((im) => {
+            const parent = im.parentElement;
+            if (!parent) throw new Error('絵の親要素が無い');
+            return getComputedStyle(parent, '::before').content;
+        })).toBe('none');
     });
 
     // 壊すと落ちる：keydown で修飾キーを見ない → Alt+→ で表紙が送られる
@@ -983,7 +1010,7 @@ test.describe('目次のヒーロー：表紙ギャラリー', () => {
             const frames = await heroFrames(page);
             expect(frames.length).toBeGreaterThan(5);
             expect(Math.max(...frames.map((f) => f.sl))).toBe(0);
-            expect(frames.flatMap((f) => f.vis).filter((u) => u !== '(なし)' && !/vol03\/theme\/hero-wide\.avif$/.test(u))).toEqual([]);
+            expect(frames.flatMap((f) => f.vis).filter((u) => u !== '(なし)' && !u.endsWith("vol03/theme/hero-wide.avif"))).toEqual([]);
             expect(await scrollPos(page)).toBe(0);
             await expect(dots(page).nth(0)).toHaveAttribute('aria-current', 'true');
             await expect(page.locator('#idx-hero-newer')).toBeDisabled();
@@ -1015,7 +1042,7 @@ test.describe('目次のヒーロー：表紙ギャラリー', () => {
 // 「PC と同じような位置」の読み方（ロゴは右寄りの中ほど・ボタンはロゴの下・どちらも最初の 1 画面に入る）は Claude の解釈。
 // 数値の幅は、直す前に作者と決める。素材は実物を使う（1x1 に差し替えるとロゴの大きさが変わる）。
 test.describe('目次のヒーロー：スマホを横向きにしたときの位置', () => {
-    const LANDSCAPE: Array<[number, number]> = [[898, 357], [844, 390], [915, 412], [932, 430]];
+    const LANDSCAPE: [number, number][] = [[898, 357], [844, 390], [915, 412], [932, 430]];
     for (const [w, h] of LANDSCAPE) {
         test.fixme(`横向き ${w}×${h}：ロゴとボタンが PC と同じような位置で、最初の 1 画面に入る`, async ({ browser }) => {
             const ctx = await browser.newContext({ viewport: { width: w, height: h }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
@@ -1023,7 +1050,11 @@ test.describe('目次のヒーロー：スマホを横向きにしたときの�
             await page.goto('/lirmena/');
             await expect.poll(() => page.evaluate(() => document.documentElement.hasAttribute('data-hero-loading'))).toBe(false);
             const m = await page.evaluate(() => {
-                const r = (id: string) => document.getElementById(id)!.getBoundingClientRect();
+                const r = (id: string) => {
+                    const target = document.getElementById(id);
+                    if (!target) throw new Error(id + ' が無い');
+                    return target.getBoundingClientRect();
+                };
                 const logo = r('idx-hero-logo'), cta = r('idx-cta-btn');
                 return {
                     vw: innerWidth, vh: innerHeight,
@@ -1082,7 +1113,7 @@ test.describe('次巻の公開直後：story.json を待たずに正しい巻を
 
     test('E1 読破済み・キャッシュ 1・story.json が届かない：第 2 巻の絵・ロゴ・背景が出て、第 1 巻の素材を取得しない', async ({ page }) => {
         const vol1: string[] = [];
-        page.on('request', (r) => { if (/vol01\/theme\//.test(r.url())) vol1.push(r.url()); });
+        page.on('request', (r) => { if (r.url().includes('vol01/theme/')) vol1.push(r.url()); });
         await mockThemeFiles(page);
         await holdStory(page);
         await withTable(page, TABLE);
@@ -1136,9 +1167,10 @@ test.describe('次巻の公開直後：story.json を待たずに正しい巻を
 
     test('E5 目次の story.json は毎回確認して取得する（cache: no-cache）', async ({ page }) => {
         await page.addInitScript(() => {
-            const original = window.fetch;
+            const original = window.fetch.bind(window);
             window.fetch = (input: RequestInfo | URL, init?: RequestInit) => {
-                if (String(input).endsWith('story.json')) (window as unknown as { __storyInit?: RequestInit }).__storyInit = init;
+                const url = input instanceof Request ? input.url : String(input);
+                if (url.endsWith('story.json')) (window as unknown as { __storyInit?: RequestInit }).__storyInit = init;
                 return original(input, init);
             };
         });
@@ -1155,8 +1187,8 @@ test.describe('次巻の公開直後：story.json を待たずに正しい巻を
         expect(html).not.toContain('stage-table');
         // 配信された表は、公開中の story.json から計算した表と同じ（本番は第 2 巻の公開まで空。公開後は中身まで見る）
         const embedded = /var table = (\{[^}]*\});/.exec(html);
-        expect(embedded).not.toBeNull();
+        const embeddedTable = required(embedded, 'ビルドされた目次の HTML に埋め込まれた表');
         const story = JSON.parse(readFileSync(resolve(process.cwd(), 'public/story.json'), 'utf-8')) as StoryData;
-        expect(JSON.parse(embedded![1])).toEqual(buildStageTable(story));
+        expect(JSON.parse(embeddedTable[1])).toEqual(buildStageTable(story));
     });
 });

@@ -32,7 +32,7 @@ type Bar = {
 async function barOf(el: Locator): Promise<Bar> {
     return el.evaluate((node) => {
         const nums = (c: string): number[] => {
-            const n = (c.match(/rgba?\([^)]*\)/)?.[0].match(/[\d.]+/g) ?? []).map(Number);
+            const n = ((/rgba?\([^)]*\)/.exec(c))?.[0].match(/[\d.]+/g) ?? []).map(Number);
             return n.length ? [n[0], n[1], n[2], n[3] ?? 1] : [];
         };
         // 変数の値は書き方がまちまち（#fff・rgba(…, .45)）なので、color に当ててブラウザに rgb()・rgba() へ直させる

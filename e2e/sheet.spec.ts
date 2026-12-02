@@ -12,6 +12,7 @@
  */
 
 import { test, expect } from './_fixtures';
+import { required } from '../src/core/required';
 
 const openMenuItem = async (page: import('@playwright/test').Page, name: string): Promise<void> => {
     await page.locator('#menu-toggle').click();
@@ -20,7 +21,7 @@ const openMenuItem = async (page: import('@playwright/test').Page, name: string)
 
 // 本文の読書エリアの空いている所（ボタンや FAB の無い所）を軽くクリックする＝鑑賞モードのトグルの入力
 const tapReadingArea = async (page: import('@playwright/test').Page): Promise<void> => {
-    const vp = page.viewportSize()!;
+    const vp = required(page.viewportSize(), 'ビューポートの大きさ');
     await page.mouse.click(vp.width * 0.3, vp.height * 0.5);
 };
 
@@ -99,7 +100,7 @@ test.describe('スマホ幅', () => {
         const sheet = page.locator('#settings-popup');
         await expect(sheet).toBeVisible();
 
-        const box0 = (await sheet.boundingBox())!;
+        const box0 = required(await sheet.boundingBox(), 'sheet の箱');
         const grabY = box0.y + 8;
         // 120px 下げて、止めてから離す＝その高さで止まる（段に吸い寄せない）
         await page.mouse.move(187, grabY);
@@ -108,10 +109,10 @@ test.describe('スマホ幅', () => {
         await page.waitForTimeout(200);
         await page.mouse.up();
         await expect(sheet).toBeVisible();
-        await expect.poll(async () => Math.round((await sheet.boundingBox())!.height)).toBe(Math.round(box0.height - 120));
+        await expect.poll(async () => Math.round(required(await sheet.boundingBox(), 'sheet の箱').height)).toBe(Math.round(box0.height - 120));
 
         // 画面の下の方（高さ 3 割未満）まで下げて離すと閉じる
-        const box1 = (await sheet.boundingBox())!;
+        const box1 = required(await sheet.boundingBox(), 'sheet の箱');
         await page.mouse.move(187, box1.y + 8);
         await page.mouse.down();
         await page.mouse.move(187, 760, { steps: 8 });
@@ -121,7 +122,7 @@ test.describe('スマホ幅', () => {
 
         // 開き直すと、止めた高さは持ち越さず中身の高さに戻る
         await openMenuItem(page, '設定');
-        await expect.poll(async () => Math.round((await sheet.boundingBox())!.height)).toBe(Math.round(box0.height));
+        await expect.poll(async () => Math.round(required(await sheet.boundingBox(), 'sheet の箱').height)).toBe(Math.round(box0.height));
     });
 
     test('人物の顔の帯はホイールで横へ送れる', async ({ page }) => {
@@ -137,7 +138,7 @@ test.describe('スマホ幅', () => {
 
     // 見出しの帯のボタンの上から縦に動かすと掴める（ボタンは押されない）。掴む所は細く、すぐ下のタブに指が掛かる
     const dragFrom = async (page: import('@playwright/test').Page, el: import('@playwright/test').Locator, dy: number): Promise<void> => {
-        const b = (await el.boundingBox())!;
+        const b = required(await el.boundingBox(), 'el の箱');
         const x = b.x + b.width / 2;
         const y = b.y + b.height / 2;
         await page.mouse.move(x, y);
@@ -153,10 +154,10 @@ test.describe('スマホ幅', () => {
         await openMenuItem(page, '人物');
         const sheet = page.locator('#world-sheet');
         await expect(sheet).toBeVisible();
-        const h0 = (await sheet.boundingBox())!.height;
+        const h0 = required(await sheet.boundingBox(), 'sheet の箱').height;
 
         await dragFrom(page, page.locator('#world-tab-map'), -150);
-        await expect.poll(async () => Math.round((await sheet.boundingBox())!.height)).toBe(Math.round(h0 + 150));
+        await expect.poll(async () => Math.round(required(await sheet.boundingBox(), 'sheet の箱').height)).toBe(Math.round(h0 + 150));
         await expect(page.locator('#world-tab-characters')).toHaveAttribute('aria-selected', 'true');
 
         await page.locator('#world-tab-map').click();
@@ -175,10 +176,10 @@ test.describe('スマホ幅', () => {
             await openMenuItem(page, item);
             const sheet = page.locator(id);
             await expect(sheet).toBeVisible();
-            const h0 = (await sheet.boundingBox())!.height;
+            const h0 = required(await sheet.boundingBox(), 'sheet の箱').height;
             await dragFrom(page, sheet.locator('.sheet-head [data-sheet-close]'), 30);
             await expect(sheet).toBeVisible();
-            await expect.poll(async () => Math.round((await sheet.boundingBox())!.height)).toBe(Math.round(h0 - 30));
+            await expect.poll(async () => Math.round(required(await sheet.boundingBox(), 'sheet の箱').height)).toBe(Math.round(h0 - 30));
         });
     }
 
@@ -188,7 +189,7 @@ test.describe('スマホ幅', () => {
         await openMenuItem(page, '人物');
         const sheet = page.locator('#world-sheet');
         await expect(sheet).toBeVisible();
-        const h0 = (await sheet.boundingBox())!.height;
+        const h0 = required(await sheet.boundingBox(), 'sheet の箱').height;
 
         await dragFrom(page, page.locator('#world-tab-map'), -300);
         await expect(sheet).toHaveAttribute('data-detent', 'full');
@@ -197,7 +198,7 @@ test.describe('スマホ幅', () => {
 
         await openMenuItem(page, '用語');
         await expect(sheet).toHaveAttribute('data-detent', 'half');
-        await expect.poll(async () => Math.round((await sheet.boundingBox())!.height)).toBe(Math.round(h0));
+        await expect.poll(async () => Math.round(required(await sheet.boundingBox(), 'sheet の箱').height)).toBe(Math.round(h0));
     });
 
     test('資料シートのタブ：矢印キーはフォーカスだけを移し、Enter で選ぶ。Tab で止まるのは選択中の 1 つだけ', async ({ page }) => {

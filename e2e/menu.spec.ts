@@ -13,6 +13,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './_fixtures';
 import { setupRoutes, waitReader } from './_records';
+import { required } from '../src/core/required';
 
 const LABELS = ['目次へもどる', '栞を追加', 'チュートリアル', '人物', '地図', '用語', '設定', '共有'];
 
@@ -38,7 +39,8 @@ async function leaveOpening(page: Page): Promise<void> {
 // 進行軸の位置が 10 フレーム続けて変わらなくなるまで待って返す（上限 240 フレーム）
 function settleScroll(page: Page): Promise<number> {
     return page.evaluate(() => new Promise<number>((resolve) => {
-        const c = document.querySelector<HTMLElement>('#main-container')!;
+        const c = document.querySelector<HTMLElement>('#main-container');
+        if (!c) throw new Error('#main-container が無い');
         const v = document.documentElement.getAttribute('data-writing-mode') === 'vertical';
         const read = (): number => (v ? Math.abs(c.scrollLeft) : c.scrollTop);
         let last = read();
@@ -59,7 +61,7 @@ function settleScroll(page: Page): Promise<number> {
 // フレームを 3 つ進める（「起きないはずの変化」を見る前に、起きるなら起きている頃まで描画で待つ）
 const settleFrames = (page: Page): Promise<void> =>
     page.evaluate(() => new Promise<void>((res) => {
-        requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => res())));
+        requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => { res(); })));
     }));
 
 // マウスで開く
@@ -190,7 +192,11 @@ test.describe('開いている間のキー', () => {
         await expect(panel(page)).toBeHidden();
         // メニューはページの最後の部品で、この先はブラウザの UI。Playwright の Firefox はページの外へ Tab で出ないので、
         // フォーカスの行き先は決めない（閉じたパネルの中に残っていないことだけ見る）
-        expect(await page.evaluate(() => document.getElementById('menu-panel')!.contains(document.activeElement)), 'フォーカスが閉じたパネルの中に残らない').toBe(false);
+        expect(await page.evaluate(() => {
+                    const menuPanel = document.getElementById('menu-panel');
+                    if (!menuPanel) throw new Error('#menu-panel が無い');
+                    return menuPanel.contains(document.activeElement);
+                }), 'フォーカスが閉じたパネルの中に残らない').toBe(false);
     });
 
     test('M7b Shift+Tab（#menu-toggle から）でメニューの外へ出ると閉じる。ボタンへは引き戻さない', async ({ page }) => {
@@ -280,8 +286,8 @@ test.describe('構造とフォーカスの見た目', () => {
 test.describe('位置', () => {
     // パネルの右端がボタンの右端と同じ、下端がボタンの上端より 0.6rem（9.6px）上
     async function expectAnchored(page: Page): Promise<void> {
-        const p = (await panel(page).boundingBox())!;
-        const t = (await toggle(page).boundingBox())!;
+        const p = required(await panel(page).boundingBox(), 'panel(page) の箱');
+        const t = required(await toggle(page).boundingBox(), 'toggle(page) の箱');
         expect(Math.abs(p.x + p.width - (t.x + t.width)), '右端がボタンの右端と同じ').toBeLessThanOrEqual(1);
         expect(Math.abs(t.y - (p.y + p.height) - 9.6), '下端がボタンの上端より 0.6rem 上').toBeLessThanOrEqual(1);
     }
@@ -304,10 +310,10 @@ test.describe('位置', () => {
         await page.setViewportSize({ width: 844, height: 390 });
         await openReader(page);
         await openByMouse(page);
-        const p = (await panel(page).boundingBox())!;
+        const p = required(await panel(page).boundingBox(), 'panel(page) の箱');
         expect(p.y, 'パネルの上端が画面の中').toBeGreaterThanOrEqual(0);
         await expect(item(page, '目次へもどる')).toBeInViewport();
-        const first = (await item(page, '目次へもどる').boundingBox())!;
+        const first = required(await item(page, '目次へもどる').boundingBox(), 'item(page, 目次へもどる) の箱');
         expect(first.y, '先頭の項目の上端が画面の中').toBeGreaterThanOrEqual(0);
     });
 });

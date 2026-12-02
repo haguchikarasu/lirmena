@@ -44,7 +44,7 @@ const BROWSER_NOISE: Partial<Record<string, RegExp>> = {
 };
 
 /** 先付けの無い土台（firstrun.spec.ts 用）。コンソールのエラーの見張りだけが掛かる */
-export const plainTest = base.extend<GuardOptions & { consoleGuard: void }>({
+export const plainTest = base.extend<GuardOptions & { consoleGuard: undefined }>({
     allowConsoleErrors: [undefined, { option: true }],
     consoleGuard: [async ({ context, allowConsoleErrors, browserName }, use) => {
         const found: string[] = [];
@@ -61,12 +61,12 @@ export const plainTest = base.extend<GuardOptions & { consoleGuard: void }>({
             const text = err.error().message;
             if (!allowed(text)) found.push(`pageerror: ${text}`);
         });
-        await use();
+        await use(undefined);
         expect(found, 'ページがコンソールにエラーを出した（わざとなら test.use({ allowConsoleErrors }) に書く）').toEqual([]);
     }, { auto: true }],
 });
 
-export const test = plainTest.extend<{ browserGap: void }>({
+export const test = plainTest.extend<{ browserGap: undefined }>({
     page: async ({ page }, use) => {
         await page.addInitScript(() => {
             try {
@@ -80,7 +80,7 @@ export const test = plainTest.extend<{ browserGap: void }>({
     browserGap: [async ({ browserName }, use, testInfo) => {
         const gap = findBrowserGap(testInfo.file, testInfo.title, browserName);
         testInfo.fail(gap !== undefined, gap ? `${browserName} では未対応：${gap.reason}` : undefined);
-        await use();
+        await use(undefined);
     }, { auto: true }],
 });
 

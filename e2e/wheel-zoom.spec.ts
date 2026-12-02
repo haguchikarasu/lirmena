@@ -14,7 +14,8 @@ type Mod = { ctrlKey?: boolean; metaKey?: boolean };
 
 /** 本文の段落の上でホイールを 1 回送り、既定の動作が止められたか（defaultPrevented）を返す */
 const wheel = (page: Page, mod: Mod): Promise<boolean> => page.evaluate((m) => {
-    const p = document.querySelector('#scene-content .scene')!;
+    const p = document.querySelector('#scene-content .scene');
+    if (!p) throw new Error('#scene-content .scene が無い');
     const e = new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 200, ...m });
     p.dispatchEvent(e);
     return e.defaultPrevented;

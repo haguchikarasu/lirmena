@@ -11,13 +11,14 @@
 import { readFileSync } from 'node:fs';
 import { test, expect } from './_fixtures';
 import { routeAvifAsPngOnWebKit } from './_webkit-avif';
+import { required } from '../src/core/required';
 
 // e2e は ES モジュールとして読まれる＝__dirname が無いので import.meta.url から辿る
 type Entry = { volume: number; characters: { name: string }[] };
 const CHARACTERS = JSON.parse(
     readFileSync(new URL('../public/characters.json', import.meta.url), 'utf-8'),
 ) as Entry[];
-const VOL1 = CHARACTERS.find(c => c.volume === 1)!.characters;
+const VOL1 = required(CHARACTERS.find(c => c.volume === 1), 'characters.json の第 1 巻').characters;
 
 test.describe('目次の「世界」', () => {
     test('3 つのタイルが見え、どのタイルにもタイル専用の絵が届いている', async ({ page, browserName }) => {
@@ -121,7 +122,7 @@ test('本文ページ：顔の帯はホイールで横へ送れて、続けて�
     await expect.poll(left).toBe(300);
     // 別の方法で動かしたあと（ここでは先頭へ戻す）は、古い行き先ではなく、いまの位置から送る
     await faces.evaluate((el) => new Promise<void>((done) => {
-        el.addEventListener('scrollend', () => done(), { once: true });
+        el.addEventListener('scrollend', () => { done(); }, { once: true });
         el.scrollTo({ left: 0, behavior: 'instant' });
     }));
     await page.mouse.wheel(0, 100);

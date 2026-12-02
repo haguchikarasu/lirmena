@@ -70,14 +70,16 @@ test.describe('目次 → 用語集ページ', () => {
 // 手元では再現しなかった。計画 plans/2026-12-02-check-gates-hardening.md の 2-9 の 3）
 async function expectLandedBelowStickyBar(page: import('@playwright/test').Page, selector: string): Promise<void> {
     const measure = () => page.evaluate((sel) => {
-        const bar = document.getElementById('gl-sticky')!.getBoundingClientRect();
+        const barEl = document.getElementById('gl-sticky');
+        if (!barEl) throw new Error('gl-sticky が無い');
+        const bar = barEl.getBoundingClientRect();
         const el = document.querySelector(sel);
         const top = el ? el.getBoundingClientRect().top : NaN;
         return {
             ok: top >= bar.bottom - 1 && top < bar.bottom + 40,
             detail: `項目の上端 ${Math.round(top)}・バーの下端 ${Math.round(bar.bottom)}・scrollY ${Math.round(scrollY)}・` +
                 `--gl-sticky-h ${getComputedStyle(document.documentElement).getPropertyValue('--gl-sticky-h')}・` +
-                `バーの position ${getComputedStyle(document.getElementById('gl-sticky')!).position}・hash ${location.hash}・` +
+                `バーの position ${getComputedStyle(barEl).position}・hash ${location.hash}・` +
                 `画面 ${innerWidth}×${innerHeight}・readyState ${document.readyState}`,
         };
     }, selector);
@@ -85,7 +87,7 @@ async function expectLandedBelowStickyBar(page: import('@playwright/test').Page,
         await expect.poll(async () => (await measure()).ok).toBe(true);
     } catch (e) {
         throw new Error(`着地していない：${(await measure()).detail}
-${e instanceof Error ? e.message : e}`);
+${e instanceof Error ? e.message : String(e)}`, { cause: e });
     }
 }
 
@@ -117,7 +119,9 @@ test.describe('用語集のキーボードのフォーカス', () => {
                 await tabTo(page, selector);
             }
             const outline = await page.evaluate(() => {
-                const s = getComputedStyle(document.activeElement!);
+                const active = document.activeElement;
+                                if (!active) throw new Error('フォーカスしている要素が無い');
+                                const s = getComputedStyle(active);
                 return { style: s.outlineStyle, width: s.outlineWidth };
             });
             expect(outline.style).not.toBe('none');
@@ -226,12 +230,16 @@ test.describe('用語集ページ：フォーカスした相互参照が検索�
         const r = await page.locator('#gl-list a.gl-ref').nth(10).evaluate(async (el) => {
             const frame = () => new Promise(res => requestAnimationFrame(() => requestAnimationFrame(res)));
             // 相互参照の上端を画面の上から 10px（帯の裏）に置く
-            document.scrollingElement!.scrollTop += el.getBoundingClientRect().top - 10;
+            const scroller = document.scrollingElement;
+            if (!scroller) throw new Error('scrollingElement が無い');
+            scroller.scrollTop += el.getBoundingClientRect().top - 10;
             await frame();
             const before = el.getBoundingClientRect().bottom;
             (el as HTMLElement).focus();
             await frame();
-            return { before, top: el.getBoundingClientRect().top, bar: document.getElementById('gl-sticky')!.getBoundingClientRect().bottom };
+            const sticky = document.getElementById('gl-sticky');
+            if (!sticky) throw new Error('gl-sticky が無い');
+            return { before, top: el.getBoundingClientRect().top, bar: sticky.getBoundingClientRect().bottom };
         });
         // 前提：フォーカスする前は相互参照が丸ごと帯と検索欄の裏にある
         expect(r.before).toBeLessThan(r.bar);
@@ -244,14 +252,15 @@ test.describe('用語集ページ：フォーカスした相互参照が検索�
         // 一覧の途中までスクロールしてから、帯のタブ・検索欄・五十音へ順にフォーカスする
         const moved = await page.evaluate(async () => {
             const frame = () => new Promise(res => requestAnimationFrame(() => requestAnimationFrame(res)));
-            const se = document.scrollingElement!;
+            const se = document.scrollingElement;
+            if (!se) throw new Error('scrollingElement が無い');
             se.scrollTop = 3000;
             await frame();
             const out: string[] = [];
             for (const el of document.querySelectorAll<HTMLElement>('#wp-top a, #gl-sticky input, #gl-sticky button:not([disabled])')) {
                 el.focus();
                 await frame();
-                if (Math.abs(se.scrollTop - 3000) > 0.5) out.push(el.id || el.textContent || el.tagName);
+                if (Math.abs(se.scrollTop - 3000) > 0.5) out.push([el.id, el.textContent ?? '', el.tagName].find((s) => s !== '') ?? el.tagName);
                 se.scrollTop = 3000;
                 await frame();
             }

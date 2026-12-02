@@ -51,7 +51,7 @@ test('二重引用符は横書きで “・縦書きで 〝 に見え、書字�
     });
     const dqH = page.locator('#e2e-dq-h');
     const dqV = page.locator('#e2e-dq-v');
-    const headOfPara = () => page.locator('#e2e-dq-para').evaluate((el) => [...(el as HTMLElement).innerText][0]);
+    const headOfPara = () => page.locator('#e2e-dq-para').evaluate((el) => Array.from((el as HTMLElement).innerText)[0]);
 
     // 既定の横書き：原稿の字だけが見える
     await expect(dqH).toBeVisible();

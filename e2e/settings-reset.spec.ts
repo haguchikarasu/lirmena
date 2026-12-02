@@ -60,7 +60,7 @@ test('目次でリセットした読書点は本文ページで既定 45% に解
     // seed は addInitScript ではなく goto 後の evaluate で入れる：addInitScript は**遷移のたびに再実行される**ので、
     // このあとの本文ページへの goto でリセット済みの値が書き戻されてしまう（目次側に読書点の UI は無く、
     // 値はリセットをクリックする瞬間に存在していればよいのでこれで足りる）。
-    await page.evaluate((key) => localStorage.setItem(key, '70'), READING_ANCHOR_KEY);
+    await page.evaluate((key) => { localStorage.setItem(key, '70'); }, READING_ANCHOR_KEY);
 
     await openSettingsFromToc(page);
     await page.locator('.settings-action', { hasText: '設定を初期値に戻す' }).click();

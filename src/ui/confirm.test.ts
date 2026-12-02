@@ -16,6 +16,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { confirmDialog } from './confirm';
 import { installDialogStub } from '../test-support/dialog-stub';
+import { required } from '../core/required';
 
 const FRAGMENT = readFileSync(resolve(__dirname, '../../templates/parts/confirm.html'), 'utf-8');
 
@@ -23,10 +24,10 @@ const FRAGMENT = readFileSync(resolve(__dirname, '../../templates/parts/confirm.
 const RECT = { left: 100, top: 200, right: 300, bottom: 320, width: 200, height: 120, x: 100, y: 200 };
 
 const dlg = () => document.getElementById('confirm-dialog') as HTMLDialogElement;
-const okBtn = () => dlg().querySelector<HTMLButtonElement>('[data-confirm="1"]')!;
-const cancelBtn = () => dlg().querySelector<HTMLButtonElement>('[data-confirm="0"]')!;
-const msgEl = () => dlg().querySelector<HTMLElement>('.confirm-msg')!;
-const noteEl = () => dlg().querySelector<HTMLElement>('.confirm-note')!;
+const okBtn = () => required(dlg().querySelector<HTMLButtonElement>('[data-confirm="1"]'), '[data-confirm="1"]');
+const cancelBtn = () => required(dlg().querySelector<HTMLButtonElement>('[data-confirm="0"]'), '[data-confirm="0"]');
+const msgEl = () => required(dlg().querySelector<HTMLElement>('.confirm-msg'), '.confirm-msg');
+const noteEl = () => required(dlg().querySelector<HTMLElement>('.confirm-note'), '.confirm-note');
 
 // マイクロタスクを回して、Promise が決まっていれば決まった状態にする
 const flush = () => new Promise<void>((r) => { setTimeout(r, 0); });
@@ -240,7 +241,7 @@ describe('window.confirm に落ちる', () => {
         const spy = vi.spyOn(window, 'confirm').mockReturnValue(false);
         await expect(confirmDialog('問い', '削除する')).resolves.toBe(false);
         expect(spy).toHaveBeenCalledTimes(1);
-        expect(document.getElementById('confirm-dialog')!.hasAttribute('open')).toBe(false);
+        expect(required(document.getElementById('confirm-dialog'), 'confirm-dialog').hasAttribute('open')).toBe(false);
     });
 
     it('添え書きは改行でつないで渡る', async () => {

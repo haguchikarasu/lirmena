@@ -202,7 +202,7 @@ describe('validateStory — 壊したパターンで各違反が検出される'
     });
 
     it('(f)(g) 撤去した heroCard / heroCardCompleted は書かれていても止めない（巻の素材は (q) の規約で引く）', () => {
-        const story = _baseStory() as unknown as Array<Record<string, unknown>>;
+        const story = _baseStory() as unknown as Record<string, unknown>[];
         story[0].heroCard = { file: '' };
         const errors = validateStory(story as unknown as StoryData);
         expect(errors.some(e => e.startsWith('(f)') || e.startsWith('(g)'))).toBe(false);
@@ -615,14 +615,14 @@ describe('validateStoryFiles — (q) 巻の素材', () => {
 describe('validateStory — 純関数の非破壊性', () => {
     it('呼び出し後に story 配列と内容が変わらない', () => {
         const story = _baseStory();
-        const snapshot = JSON.parse(JSON.stringify(story));
+        const snapshot = structuredClone(story);
         validateStory(story);
         expect(story).toEqual(snapshot);
     });
 
     it('validateStoryFiles も非破壊', () => {
         const story = _baseStory();
-        const snapshot = JSON.parse(JSON.stringify(story));
+        const snapshot = structuredClone(story);
         validateStoryFiles(story, {
             afterwordTxtExists: () => true,
             themeFileExists: () => true,

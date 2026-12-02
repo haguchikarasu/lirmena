@@ -49,7 +49,7 @@ export default class StampReporter implements Reporter {
     private passed = 0;
     private skipped = 0;
 
-    onBegin(config: FullConfig, suite: Suite): void {
+    onBegin(_config: FullConfig, suite: Suite): void {
         this.projects = suite.suites.map(s => s.title);
         this.full = this.startedAt !== undefined && !_isFiltered(process.argv)
             && REQUIRED_PROJECTS.every(p => this.projects.includes(p));
@@ -57,8 +57,7 @@ export default class StampReporter implements Reporter {
             console.log('[e2e-stamp] 絞り込みがあるか、3 ブラウザがそろっていないので、記録は書かない');
         }
         if (this.full && existsSync(STAMP_PATH)) rmSync(STAMP_PATH);
-        void config;
-    }
+            }
 
     onTestEnd(test: TestCase, result: TestResult): void {
         this.files.add(test.location.file);

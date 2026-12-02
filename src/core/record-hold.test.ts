@@ -12,11 +12,11 @@ function memoryStorage(): Storage {
     const map = new Map<string, string>();
     return {
         get length() { return map.size; },
-        clear: () => map.clear(),
-        getItem: (k: string) => (map.has(k) ? map.get(k)! : null),
+        clear: () => { map.clear(); },
+        getItem: (k: string) => (map.get(k) ?? null),
         key: (i: number) => [...map.keys()][i] ?? null,
         removeItem: (k: string) => { map.delete(k); },
-        setItem: (k: string, v: string) => { map.set(k, String(v)); },
+        setItem: (k: string, v: string) => { map.set(k, v); },
     };
 }
 
@@ -44,8 +44,8 @@ describe('sessionStorage が例外を投げる環境', () => {
     });
 
     it('どの操作も例外を外へ出さない。読めないときは保留でない', () => {
-        expect(() => hold.setHeld()).not.toThrow();
-        expect(() => hold.clearHeld()).not.toThrow();
+        expect(() => { hold.setHeld(); }).not.toThrow();
+        expect(() => { hold.clearHeld(); }).not.toThrow();
         expect(hold.isHeld()).toBe(false);
     });
 });

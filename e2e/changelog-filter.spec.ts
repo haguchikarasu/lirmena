@@ -20,6 +20,7 @@
 
 import { test, expect } from './_fixtures';
 import type { Page, Route } from '@playwright/test';
+import { required } from '../src/core/required';
 
 // 版の並び（新しい順）と期待する種別。メジャー 1・マイナー 3・パッチ 3。
 const VERSIONS: [string, 'major' | 'minor' | 'patch'][] = [
@@ -41,8 +42,8 @@ const EP_FIXTURE = VERSIONS.map(([version]) => ({
 const EP_PATCH_ONLY = EP_FIXTURE.filter((_, i) => VERSIONS[i][1] === 'patch');
 
 async function mockJson(page: Page, pattern: string, body: unknown): Promise<void> {
-    await page.route(pattern, (route: Route) => {
-        route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+    await page.route(pattern, async (route: Route) => {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
     });
 }
 
@@ -177,21 +178,23 @@ for (const [label, url, sel, ready] of [
         test('名前つきのまとまりの中に 3 つ。見出しは画面に出ない', async ({ page }) => {
             const group = page.getByRole('group', { name: '表示する変更の種類', exact: true });
             await expect(group.getByRole('checkbox')).toHaveCount(3);
-            const legend = await page.locator(`${sel} legend`).boundingBox();
-            expect(legend!.width).toBeLessThanOrEqual(1);
-            expect(legend!.height).toBeLessThanOrEqual(1);
+            const legend = required(await page.locator(`${sel} legend`).boundingBox(), '版種別スイッチの見出し(legend)の箱');
+            expect(legend.width).toBeLessThanOrEqual(1);
+            expect(legend.height).toBeLessThanOrEqual(1);
         });
 
         test('チェックボックスの箱は札と同じ大きさ（押せる範囲と輪郭線が札の形になる）', async ({ page }) => {
             const gaps = await page.locator(`${sel} label`).evaluateAll(ls => ls.map(l => {
-                const a = l.getBoundingClientRect(), b = l.querySelector('input')!.getBoundingClientRect();
+                const input = l.querySelector('input');
+                if (!input) throw new Error('札の中の input が無い');
+                const a = l.getBoundingClientRect(), b = input.getBoundingClientRect();
                 return Math.max(Math.abs(a.left - b.left), Math.abs(a.top - b.top), Math.abs(a.width - b.width), Math.abs(a.height - b.height));
             }));
             expect(gaps).toHaveLength(3);
             for (const g of gaps) expect(g).toBeLessThan(0.5);
             // 札の左端を押しても切り替わる（目次の札は角が丸いので、角でなく左端の縦の中央を押す）
             const tag = page.locator(`${sel} label`, { hasText: '誤字など' });
-            await tag.click({ position: { x: 3, y: (await tag.boundingBox())!.height / 2 } });
+            await tag.click({ position: { x: 3, y: required(await tag.boundingBox(), 'tag の箱').height / 2 } });
             await expect(page.locator(`${sel} input[value="patch"]`)).toBeChecked();
         });
 

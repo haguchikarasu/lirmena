@@ -93,9 +93,15 @@ for (const vp of [SP, { width: 1280, height: 800 }]) {
         expect(wrapped).toEqual([]);
         // ラジオの行（fieldset）だけを見る（.settings-row__opts を持つのはラジオの行。スライダーの行は持たない）
         const rows = await page.locator('#settings-popup fieldset.settings-row').evaluateAll((els) => els.map((row) => {
-            const label = row.querySelector('.settings-row__label')!.getBoundingClientRect();
-            const opts = row.querySelector('.settings-row__opts')!.getBoundingClientRect();
-            const body = row.closest('.sheet-body')!.getBoundingClientRect();
+            const labelEl = row.querySelector('.settings-row__label');
+            if (!labelEl) throw new Error('.settings-row__label が無い');
+            const label = labelEl.getBoundingClientRect();
+            const optsEl = row.querySelector('.settings-row__opts');
+            if (!optsEl) throw new Error('.settings-row__opts が無い');
+            const opts = optsEl.getBoundingClientRect();
+            const bodyEl = row.closest('.sheet-body');
+            if (!bodyEl) throw new Error('.sheet-body が無い');
+            const body = bodyEl.getBoundingClientRect();
             return {
                 // 名前は選択肢の上か、左にある
                 clear: label.bottom <= opts.top + 0.5 || label.right <= opts.left + 0.5,
@@ -147,11 +153,18 @@ test('2 倍・スマホ幅のタイトル画面：題名にボタンが重なら
     await expect(page.locator('#title-screen-changelog-list .changelog-entry').first()).toBeAttached();
     await scale2(page);
     const m = await page.evaluate(() => {
-        const rect = (sel: string) => document.querySelector(sel)!.getBoundingClientRect();
+        const rect = (sel: string) => {
+            const target = document.querySelector(sel);
+            if (!target) throw new Error(sel + ' が無い');
+            return target.getBoundingClientRect();
+        };
         // 題名の字そのものの下端（箱ではなく行）
         const range = document.createRange();
-        range.selectNodeContents(document.querySelector('#title-screen-ep-title')!);
-        const list = document.querySelector('#title-screen-changelog-list') as HTMLElement;
+        const epTitle = document.querySelector('#title-screen-ep-title');
+        if (!epTitle) throw new Error('#title-screen-ep-title が無い');
+        range.selectNodeContents(epTitle);
+        const list = document.querySelector('#title-screen-changelog-list');
+        if (!list) throw new Error('#title-screen-changelog-list が無い');
         return {
             titleBottom: range.getBoundingClientRect().bottom,
             enterTop: rect('#btn-title-enter').top,
@@ -177,7 +190,9 @@ test('2 倍のチュートリアル：どのステップでも、立ち絵が説
     const next = card.locator('.tutorial-next');
     for (let i = 0; i < 10; i++) {
         const over = await card.evaluate((el) => {
-            const text = el.querySelector('.tutorial-text')!.getBoundingClientRect();
+            const textEl = el.querySelector('.tutorial-text');
+            if (!textEl) throw new Error('.tutorial-text が無い');
+            const text = textEl.getBoundingClientRect();
             return [...el.querySelectorAll('.tutorial-guide')].map((g) => Math.round(text.bottom - g.getBoundingClientRect().top));
         });
         expect(over.length).toBe(2);
@@ -202,8 +217,12 @@ test('2 倍・スマホ幅の本文：コピーの成功の知らせが、右下
     const toast = page.locator('#share-toast');
     await expect(toast).toHaveText('リンクをコピーしました');
     const m = await page.evaluate(() => {
-        const t = document.querySelector('#share-toast')!.getBoundingClientRect();
-        const b = document.querySelector('#menu-toggle')!.getBoundingClientRect();
+        const tEl = document.querySelector('#share-toast');
+        if (!tEl) throw new Error('#share-toast が無い');
+        const t = tEl.getBoundingClientRect();
+        const bEl = document.querySelector('#menu-toggle');
+        if (!bEl) throw new Error('#menu-toggle が無い');
+        const b = bEl.getBoundingClientRect();
         return { apart: t.right <= b.left || t.bottom <= b.top || t.top >= b.bottom, left: t.left, right: t.right, top: t.top };
     });
     expect(m.apart).toBe(true);

@@ -25,6 +25,7 @@
 import { describe, expect, it } from 'vitest';
 import { availableVolumes, faceImage, render, resolveCharacters, viewFromHash, viewToHash, type CharacterView } from './characters';
 import type { CharactersData } from './types';
+import { required } from './core/required';
 
 // 4 巻ぶんの登録。名前に巻番号を入れて、どの巻を引いたかを見分ける。
 function _fourVolumes(): CharactersData {
@@ -79,9 +80,9 @@ describe('faceImage — 顔の画像名', () => {
 });
 
 describe('render — 巻の選択', () => {
-    const _who = (el: HTMLElement): string => el.querySelector('.cv-name')!.textContent ?? '';
+    const _who = (el: HTMLElement): string => required(el.querySelector('.cv-name'), '.cv-name').textContent ?? '';
     const _vol = (el: HTMLElement, v: number): HTMLButtonElement =>
-        [...el.querySelectorAll<HTMLButtonElement>('.cv-vol')].find(b => b.textContent === `${v}巻`)!;
+        required([...el.querySelectorAll<HTMLButtonElement>('.cv-vol')].find(b => b.textContent === `${v}巻`), `${v}巻のボタン`);
     // 1 巻は 甲・乙、2 巻は 丙・乙・丁（乙は両方の巻にいる。並びの位置は違う）
     const _data = (): CharactersData => [
         { volume: 1, characters: ['甲', '乙'].map(name => ({ name, description: '', image: '' })) },
@@ -91,7 +92,7 @@ describe('render — 巻の選択', () => {
     it('巻が 1 つなら選択を出さない', () => {
         const el = document.createElement('section');
         render(el, _data(), 1);
-        expect(el.querySelector<HTMLElement>('.cv-vols')!.hidden).toBe(true);
+        expect(required(el.querySelector<HTMLElement>('.cv-vols'), '.cv-vols').hidden).toBe(true);
     });
 
     it('最初は最新の巻で、そのボタンだけが押された状態', () => {
@@ -134,7 +135,7 @@ describe('render — 巻の選択', () => {
 });
 
 describe('render — 見ている巻と人（「ページで開く」で引き継ぐ）', () => {
-    const _who = (el: HTMLElement): string => el.querySelector('.cv-name')!.textContent ?? '';
+    const _who = (el: HTMLElement): string => required(el.querySelector('.cv-name'), '.cv-name').textContent ?? '';
     const _data = (): CharactersData => [
         { volume: 1, characters: ['甲', '乙'].map(name => ({ name, description: '', image: '' })) },
         { volume: 2, characters: ['丙', '乙', '丁'].map(name => ({ name, description: '', image: '' })) },
@@ -145,7 +146,7 @@ describe('render — 見ている巻と人（「ページで開く」で引き�
         const seen: CharacterView[] = [];
         render(el, _data(), 2, { onChange: v => seen.push(v) });
         el.querySelectorAll<HTMLButtonElement>('.cv-face')[1].click();
-        [...el.querySelectorAll<HTMLButtonElement>('.cv-vol')].find(b => b.textContent === '1巻')!.click();
+        required([...el.querySelectorAll<HTMLButtonElement>('.cv-vol')].find(b => b.textContent === '1巻'), '1巻のボタン').click();
         expect(seen).toEqual([{ vol: 2, name: '丙' }, { vol: 2, name: '乙' }, { vol: 1, name: '乙' }]);
     });
 
@@ -153,7 +154,7 @@ describe('render — 見ている巻と人（「ページで開く」で引き�
         const el = document.createElement('section');
         render(el, _data(), 2, { initial: { vol: 1, name: '乙' } });
         expect(_who(el)).toBe('乙');
-        expect(el.querySelector('.cv-vol[aria-pressed="true"]')!.textContent).toBe('1巻');
+        expect(required(el.querySelector('.cv-vol[aria-pressed="true"]'), '.cv-vol[aria-pressed="true"]').textContent).toBe('1巻');
     });
 
     it('読めない巻（Stage より先）の initial は使わず、最新の読める巻で開く', () => {
@@ -171,7 +172,7 @@ describe('render — 見ている巻と人（「ページで開く」で引き�
     it('紹介できる人がいなければ案内だけを出す', () => {
         const el = document.createElement('section');
         render(el, [], 1);
-        expect(el.querySelector('.cv-empty')!.textContent).toBe('紹介できる人物はまだいません。');
+        expect(required(el.querySelector('.cv-empty'), '.cv-empty').textContent).toBe('紹介できる人物はまだいません。');
         expect(el.querySelector('.cv-face')).toBeNull();
     });
 });

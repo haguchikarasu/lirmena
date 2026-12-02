@@ -21,6 +21,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './_fixtures';
 import { gotoToc, openFromToc, setupRoutes, setWritingMode } from './_records';
+import { required } from '../src/core/required';
 
 const MODES = ['horizontal', 'vertical'] as const;
 type Mode = (typeof MODES)[number];
@@ -42,7 +43,8 @@ async function openReader(page: Page, mode: Mode): Promise<void> {
 // 位置が落ち着く（10 フレーム続けて変わらない）まで待って、その位置を返す（keyboard-scroll.spec.ts と同じ）
 async function settle(page: Page): Promise<number> {
     return page.evaluate(() => new Promise<number>((resolve) => {
-        const c = document.querySelector<HTMLElement>('#main-container')!;
+        const c = document.querySelector<HTMLElement>('#main-container');
+        if (!c) throw new Error('#main-container が無い');
         const v = document.documentElement.getAttribute('data-writing-mode') === 'vertical';
         const read = (): number => (v ? Math.abs(c.scrollLeft) : c.scrollTop);
         let last = read();
@@ -73,7 +75,7 @@ async function leaveByArrow(page: Page): Promise<number> {
 // 末尾の「次へ」の全体が画面に入っているか（矩形で見る）
 async function nextInView(page: Page): Promise<boolean> {
     const b = await page.locator('#btn-next').boundingBox();
-    const vp = page.viewportSize()!;
+    const vp = required(page.viewportSize(), 'ビューポートの大きさ');
     if (!b || b.width === 0 || b.height === 0) return false;
     return b.x >= -1 && b.y >= -1 && b.x + b.width <= vp.width + 1 && b.y + b.height <= vp.height + 1;
 }
@@ -81,7 +83,9 @@ async function nextInView(page: Page): Promise<boolean> {
 // 読書点マーカーの進行軸上の位置（縦書き＝left、横書き＝top。px）
 async function markerAt(page: Page): Promise<number> {
     return page.evaluate(() => {
-        const r = document.getElementById('reading-anchor')!.getBoundingClientRect();
+        const rEl = document.getElementById('reading-anchor');
+        if (!rEl) throw new Error('reading-anchor が無い');
+        const r = rEl.getBoundingClientRect();
         return document.documentElement.getAttribute('data-writing-mode') === 'vertical' ? r.left : r.top;
     });
 }

@@ -22,7 +22,7 @@
 
 export type GapBrowser = 'firefox' | 'webkit';
 
-export interface BrowserGap {
+export type BrowserGap = {
     file: string;
     title: string | RegExp;
     browsers: GapBrowser[];

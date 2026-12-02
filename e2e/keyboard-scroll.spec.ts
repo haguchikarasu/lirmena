@@ -19,6 +19,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './_fixtures';
 import { position, setupRoutes, setWritingMode, waitReader } from './_records';
+import { required } from '../src/core/required';
 
 const MODES = ['horizontal', 'vertical'] as const;
 type Mode = (typeof MODES)[number];
@@ -48,7 +49,8 @@ async function leaveOpening(page: Page): Promise<void> {
 // 上限 240 フレームで諦めて、そのときの位置を返す（タイマーは使わない）
 async function settle(page: Page): Promise<number> {
     return page.evaluate(() => new Promise<number>((resolve) => {
-        const c = document.querySelector<HTMLElement>('#main-container')!;
+        const c = document.querySelector<HTMLElement>('#main-container');
+        if (!c) throw new Error('#main-container が無い');
         const v = document.documentElement.getAttribute('data-writing-mode') === 'vertical';
         const read = (): number => (v ? Math.abs(c.scrollLeft) : c.scrollTop);
         let last = read();
@@ -75,7 +77,7 @@ async function expectUnmoved(page: Page, before: number, message: string): Promi
 // #btn-next の矩形が全体でビューポートに入っている（toBeInViewport は WebKit で縦書きの器の中の子を交差 0 と返すため、矩形で見る）
 async function btnNextInViewport(page: Page): Promise<boolean> {
     const b = await page.locator('#btn-next').boundingBox();
-    const vp = page.viewportSize()!;
+    const vp = required(page.viewportSize(), 'ビューポートの大きさ');
     if (!b || b.width === 0 || b.height === 0) return false;
     return b.x >= -1 && b.y >= -1 && b.x + b.width <= vp.width + 1 && b.y + b.height <= vp.height + 1;
 }
@@ -96,7 +98,11 @@ for (const mode of MODES) {
             const p1 = await settle(page);
             expect(p1, '1 行ぶんは 120px 未満').toBeLessThan(LINE_MAX);
             // 1 行ぶん＝本文の段落の行の高さ（予備の 40px に落ちていないことも見る。行の高さは段落に付いている）
-            const line = await page.evaluate(() => parseFloat(getComputedStyle(document.querySelector('#scene-content p')!).lineHeight));
+            const line = await page.evaluate(() => {
+                            const para = document.querySelector('#scene-content p');
+                            if (!para) throw new Error('#scene-content p が無い');
+                            return parseFloat(getComputedStyle(para).lineHeight);
+                        });
             expect(line, '段落の行の高さが px で読める').toBeGreaterThan(0);
             expect(Math.abs(p1 - line), `↓ の量（${p1}）は段落の行の高さ（${line}）`).toBeLessThanOrEqual(2);
 

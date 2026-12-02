@@ -17,6 +17,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { init, getReadingAnchor, setReadingAnchor, getSettings, getPresets, getActivePreset, applyPreset, isAllDefault } from './settings';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { required } from './core/required';
 
 // 設定ポップアップの断片（本番で本文シェルへ差し込まれる markup）を body の末尾に置く。
 const SETTINGS_PART = readFileSync(resolve(__dirname, '../templates/parts/settings.html'), 'utf-8');
@@ -31,7 +32,8 @@ const clickConfirmed = async (btn: HTMLButtonElement | undefined): Promise<void>
     spy.mockRestore();
 };
 
-const NOOP = { onClearBookmarks: () => {}, onClearReached: () => {}, onClearRead: () => {}, onWritingModeChange: () => {}, onReadingAnchorChange: () => {} };
+const noop = (): void => { /* このテストでは何もしない */ };
+const NOOP = { onClearBookmarks: noop, onClearReached: noop, onClearRead: noop, onWritingModeChange: noop, onReadingAnchorChange: noop };
 const cssVar = () => document.documentElement.style.getPropertyValue('--reading-anchor');
 
 beforeEach(() => {
@@ -62,7 +64,7 @@ describe('読書点の既定・読み込み', () => {
 });
 
 describe('setReadingAnchor（永続化＋CSS 変数反映）', () => {
-    beforeEach(() => init(NOOP));
+    beforeEach(() => { init(NOOP); });
 
     it('値を保存し CSS 変数へ反映する', () => {
         setReadingAnchor(60);
@@ -379,7 +381,7 @@ describe('表示設定の行順（要件 06-4）', () => {
     it('本文：スライダーを動かすと読書点が保存・反映され、onReadingAnchorChange が呼ばれる（スライダー 70 → 保存値 30）', () => {
         let calls = 0;
         init({ ...NOOP, onReadingAnchorChange: () => { calls++; } });
-        const range = document.querySelector<HTMLInputElement>('#settings-popup input[type="range"]')!;
+        const range = required(document.querySelector<HTMLInputElement>('#settings-popup input[type="range"]'), '#settings-popup input[type="range"]');
         expect(range.value).toBe('55');
         range.value = '70';
         range.dispatchEvent(new Event('input', { bubbles: true }));
@@ -411,8 +413,8 @@ describe('クリアボタンの3系統 callback ルーティング＋confirm 承
             onClearBookmarks: () => { calls.bookmarks++; },
             onClearReached: () => { calls.reached++; },
             onClearRead: () => { calls.read++; },
-            onWritingModeChange: () => {},
-            onReadingAnchorChange: () => {},
+            onWritingModeChange: () => { /* このテストでは何もしない */ },
+            onReadingAnchorChange: () => { /* このテストでは何もしない */ },
         });
         return calls;
     };
@@ -581,6 +583,6 @@ describe('プリセットの適用と選択表示（要件 06-4）', () => {
         const firstRow = document.querySelector('.settings-row');
         expect(preset).not.toBeNull();
         expect(firstRow).not.toBeNull();
-        expect(preset!.compareDocumentPosition(firstRow!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+        expect(required(preset, '.settings-preset').compareDocumentPosition(required(firstRow, '.settings-row')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     });
 });

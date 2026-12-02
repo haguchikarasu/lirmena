@@ -11,18 +11,19 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installDialogStub } from './test-support/dialog-stub';
 import * as tutorial from './tutorial';
 import * as settings from './settings';
+import { required } from './core/required';
 
 const KEY = 'lirmena.tutorialSeen';
 // カードの矩形（jsdom は常に 0 を返すので代用する）
 const RECT = { left: 100, top: 100, right: 500, bottom: 400, width: 400, height: 300, x: 100, y: 100, toJSON: () => ({}) };
 
-let restore: () => void = () => {};
+let restore: () => void = () => { /* このテストでは何もしない */ };
 
 function popup(): HTMLDialogElement {
     return document.getElementById('tutorial-popup') as HTMLDialogElement;
 }
 function q(sel: string): HTMLElement {
-    return popup().querySelector<HTMLElement>(sel)!;
+    return required(popup().querySelector<HTMLElement>(sel), sel);
 }
 function click(el: Element, x = 200, y = 200): void {
     el.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x, clientY: y }));
@@ -32,8 +33,8 @@ function setup(tag = 'dialog'): void {
         '<button id="opener">メニュー</button><main id="main-container"></main>' +
         `<${tag} id="tutorial-popup" aria-labelledby="tutorial-title"></${tag}>`;
     tutorial.init();
-    const el = document.getElementById('tutorial-popup')!;
-    vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(RECT as DOMRect);
+    const el = required(document.getElementById('tutorial-popup'), 'tutorial-popup');
+    vi.spyOn(el, 'getBoundingClientRect').mockReturnValue(RECT);
 }
 
 beforeEach(() => {
@@ -87,7 +88,7 @@ describe('初回ガイド：開く', () => {
 
     it('showModal() が無い環境では開かず、既読フラグも立てない', () => {
         restore();
-        restore = () => {};
+        restore = () => { /* このテストでは何もしない */ };
         setup();
         tutorial.open();
         expect(popup().hasAttribute('open')).toBe(false);
@@ -98,8 +99,8 @@ describe('初回ガイド：開く', () => {
     it('器が <dialog> でなければ開かず、既読フラグも立てない', () => {
         setup('section');
         tutorial.open();
-        expect(document.getElementById('tutorial-popup')!.hasAttribute('open')).toBe(false);
-        expect(document.getElementById('tutorial-popup')!.childElementCount).toBe(0);
+        expect(required(document.getElementById('tutorial-popup'), 'tutorial-popup').hasAttribute('open')).toBe(false);
+        expect(required(document.getElementById('tutorial-popup'), 'tutorial-popup').childElementCount).toBe(0);
         expect(tutorial.openIfFirstVisit()).toBe(false);
         expect(localStorage.getItem(KEY)).toBeNull();
     });
@@ -158,7 +159,7 @@ describe('初回ガイド：送る・閉じる', () => {
 describe('初回ガイド：閉じたあとのフォーカス', () => {
     it('opener を渡して開くと、どの閉じ方でも閉じたあと opener にフォーカスが戻る', () => {
         setup();
-        const opener = document.getElementById('opener')!;
+        const opener = required(document.getElementById('opener'), 'opener');
         tutorial.open({ opener });
         click(q('.tutorial-close'));
         expect(document.activeElement).toBe(opener);
@@ -171,7 +172,7 @@ describe('初回ガイド：閉じたあとのフォーカス', () => {
 
     it('opener を渡さずに開くと、閉じてもフォーカスを動かさない（ブラウザに任せる）。前の opener も残らない', () => {
         setup();
-        const opener = document.getElementById('opener')!;
+        const opener = required(document.getElementById('opener'), 'opener');
         tutorial.open({ opener });
         click(q('.tutorial-close'));
         opener.blur();
@@ -228,9 +229,9 @@ describe('読書点のキー：マーカーの上で押す', () => {
             '<p id="reading-anchor-status" aria-live="polite"></p>';
         tutorial.init();
         return {
-            top: document.querySelector<HTMLButtonElement>('.reading-anchor-cap--top')!,
-            bottom: document.querySelector<HTMLButtonElement>('.reading-anchor-cap--bottom')!,
-            status: document.getElementById('reading-anchor-status')!,
+            top: required(document.querySelector<HTMLButtonElement>('.reading-anchor-cap--top'), '.reading-anchor-cap--top'),
+            bottom: required(document.querySelector<HTMLButtonElement>('.reading-anchor-cap--bottom'), '.reading-anchor-cap--bottom'),
+            status: required(document.getElementById('reading-anchor-status'), 'reading-anchor-status'),
         };
     }
     function press(el: Element, key: string, mods: KeyboardEventInit = {}): KeyboardEvent {
@@ -308,7 +309,7 @@ describe('読書点のキー：マーカーの上で押す', () => {
         top.focus();
         document.documentElement.classList.add('is-immersive');
         await Promise.resolve();
-        const body = document.getElementById('scene-content')!;
+        const body = required(document.getElementById('scene-content'), 'scene-content');
         expect(document.activeElement).toBe(body);
         document.documentElement.classList.remove('is-immersive');
         top.focus();

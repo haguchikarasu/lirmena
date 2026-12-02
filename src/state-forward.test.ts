@@ -31,7 +31,7 @@ const pad = (n: number): string => String(n).padStart(2, '0');
 
 // e2e/_records.ts の buildStory と同じ 2 巻構成。unpublish のキーは "EE-SS"
 function build(opts: Opts = {}): StoryData {
-    const ep = (id: number, secs: Array<[number, boolean]>) => ({
+    const ep = (id: number, secs: [number, boolean][]) => ({
         id,
         title: `第${id}話の題`,
         sections: secs.map(([s, base]) => ({
@@ -55,7 +55,7 @@ function build(opts: Opts = {}): StoryData {
     ] as StoryData;
 }
 
-const at = (story: StoryData, ep: number, sec: number): void => init(story, { ep, sec });
+const at = (story: StoryData, ep: number, sec: number): void => { init(story, { ep, sec }); };
 
 const VOL1_ALL = ['01-01', '01-02', '02-01', '02-02', '02-03'];
 
@@ -64,7 +64,7 @@ beforeEach(() => {
 });
 
 describe('getNextUrl（本文末の「次へ」）', () => {
-    const cases: Array<[string, Opts, [number, number], string | null]> = [
+    const cases: [string, Opts, [number, number], string | null][] = [
         ['通常：次の公開 sec の本文', {}, [1, 1], '01-02.html'],
         ['ep 内の途中 sec でも次の sec', {}, [2, 1], '02-02.html'],
         ['ep の最終 sec → 次 ep のタイトル', {}, [1, 2], '02-00.html'],
@@ -82,7 +82,7 @@ describe('getNextUrl（本文末の「次へ」）', () => {
 });
 
 describe('getTitleEnterUrl（タイトルの「本文を読む」）', () => {
-    const cases: Array<[string, Opts, number, string | null]> = [
+    const cases: [string, Opts, number, string | null][] = [
         ['通常：当 ep の sec1', {}, 1, '01-01.html'],
         ['巻頭でない ep でも当 ep の sec1', {}, 5, '05-01.html'],
         ['sec1 が未公開でも先頭の公開 sec', { unpublish: ['02-01'] }, 2, '02-02.html'],
@@ -95,7 +95,7 @@ describe('getTitleEnterUrl（タイトルの「本文を読む」）', () => {
 });
 
 describe('getTitlePrevUrl / getTitlePrevAddress（タイトルの「戻る」）', () => {
-    const cases: Array<[string, Opts, number, string | null, { ep: number; sec: number } | null]> = [
+    const cases: [string, Opts, number, string | null, { ep: number; sec: number } | null][] = [
         ['第 1 話（先頭 ep）→ 行き先なし', {}, 1, null, null],
         ['通常：前 ep の最終 sec', {}, 2, '01-02.html', { ep: 1, sec: 2 }],
         ['巻の境界：vol2 先頭 ep → 前巻の最終 ep の最終 sec', {}, 5, '02-03.html', { ep: 2, sec: 3 }],
@@ -112,7 +112,7 @@ describe('getTitlePrevUrl / getTitlePrevAddress（タイトルの「戻る」）
 });
 
 describe('getAfterwordUrlIfEndOfVolume（本文末の「第◯巻あとがき」）', () => {
-    const cases: Array<[string, Opts, [number, number], string | null]> = [
+    const cases: [string, Opts, [number, number], string | null][] = [
         ['巻末の公開 sec かつあとがき公開済み → あとがきページ', {}, [2, 3], 'vol01-afterword.html'],
         ['巻の途中の sec → null', {}, [2, 2], null],
         ['ep 末（巻末ではない）→ null', {}, [1, 2], null],
@@ -127,7 +127,7 @@ describe('getAfterwordUrlIfEndOfVolume（本文末の「第◯巻あとがき」
 });
 
 describe('getAfterwordNextUrl / getAfterwordPrevAddress（あとがきの「次へ」「戻る」）', () => {
-    const cases: Array<[string, Opts, number, string | null, { ep: number; sec: number } | null]> = [
+    const cases: [string, Opts, number, string | null, { ep: number; sec: number } | null][] = [
         ['vol1 のあとがき → 次巻の先頭 ep のタイトル（sec1 へ直行しない）／戻りは vol1 の巻末公開 sec', {}, 1, '05-00.html', { ep: 2, sec: 3 }],
         ['最終 vol のあとがき → 次巻なしで null', {}, 2, null, { ep: 5, sec: 2 }],
         ['次巻に公開 sec が 0 件 → null', { unpublish: ['05-01', '05-02'] }, 1, null, { ep: 2, sec: 3 }],

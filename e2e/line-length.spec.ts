@@ -39,7 +39,7 @@ const measure = (page: Page): Promise<Measure> => page.evaluate(() => {
     const vertical = document.documentElement.getAttribute('data-writing-mode') === 'vertical';
     const p = [...document.querySelectorAll('#scene-content p')]
         .find((el) => el.children.length === 0 && (el.textContent ?? '').length > 150);
-    if (!p || !p.firstChild) throw new Error('数えられる段落が無い');
+    if (!p?.firstChild) throw new Error('数えられる段落が無い');
     const tn = p.firstChild;
     const range = document.createRange();
     const lines = new Map<number, number>();
@@ -55,7 +55,8 @@ const measure = (page: Page): Promise<Measure> => page.evaluate(() => {
     const fontPx = parseFloat(getComputedStyle(p).fontSize);
     const advance = fontPx * 1.1;
     const pr = p.getBoundingClientRect();
-    const main = document.querySelector('#main-container') as HTMLElement;
+    const main = document.querySelector('#main-container');
+    if (!main) throw new Error('#main-container が無い');
     const r = main.getBoundingClientRect();
     return {
         chars: Math.max(...lines.values()), band: vertical ? r.height : r.width, viewport: vertical ? innerHeight : innerWidth,

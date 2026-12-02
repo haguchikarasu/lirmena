@@ -20,6 +20,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as sheet from './sheet';
 import { installDialogStub } from '../test-support/dialog-stub';
+import { required } from '../core/required';
 
 const SHARE = readFileSync(resolve(__dirname, '../../templates/parts/share.html'), 'utf-8');
 const WORLD = readFileSync(resolve(__dirname, '../../templates/parts/world.html'), 'utf-8');
@@ -31,8 +32,8 @@ const FIT_H = 200;    // 共有シートの中身の高さ
 
 const share = () => document.getElementById('share-popup') as HTMLDialogElement;
 const world = () => document.getElementById('world-sheet') as HTMLDialogElement;
-const grabOf = (d: HTMLDialogElement) => d.querySelector<HTMLElement>('.sheet-grab')!;
-const closeBtnOf = (d: HTMLDialogElement) => d.querySelector<HTMLButtonElement>('[data-sheet-close]')!;
+const grabOf = (d: HTMLDialogElement) => required(d.querySelector<HTMLElement>('.sheet-grab'), '.sheet-grab');
+const closeBtnOf = (d: HTMLDialogElement) => required(d.querySelector<HTMLButtonElement>('[data-sheet-close]'), '[data-sheet-close]');
 
 let pcWidth = false;
 let restoreStub: () => void;
@@ -42,7 +43,7 @@ const origInnerHeight = Object.getOwnPropertyDescriptor(window, 'innerHeight');
 function stubRect(d: HTMLDialogElement, initialH: number): void {
     vi.spyOn(d, 'getBoundingClientRect').mockImplementation(() => {
         const h = d.style.height ? parseFloat(d.style.height) : initialH;
-        return { left: 0, right: W, top: VH - h, bottom: VH, width: W, height: h, x: 0, y: VH - h, toJSON: () => ({}) } as DOMRect;
+        return { left: 0, right: W, top: VH - h, bottom: VH, width: W, height: h, x: 0, y: VH - h, toJSON: () => ({}) };
     });
 }
 
@@ -55,7 +56,7 @@ function pointer(el: Element, type: string, clientY: number, t: number): void {
 
 // el の上から押し、moves（[clientY, 時刻] の列）の順に動かし、最後に離す（up）か取り消す（cancel）
 function drag(el: Element, y0: number, moves: [number, number][], finish: 'up' | 'cancel', finishT?: number): void {
-    const d = el.closest('dialog')!;
+    const d = required(el.closest('dialog'), 'dialog');
     pointer(el, 'pointerdown', y0, 0);
     for (const [y, t] of moves) pointer(d, 'pointermove', y, t);
     const last = moves.length ? moves[moves.length - 1] : [y0, 0];
@@ -78,7 +79,7 @@ beforeEach(() => {
         value: (q: string) => ({
             matches: q === '(min-width: 901px)' ? pcWidth : false,
             media: q, onchange: null,
-            addEventListener: () => {}, removeEventListener: () => {}, addListener: () => {}, removeListener: () => {},
+            addEventListener: () => { /* このテストでは何もしない */ }, removeEventListener: () => { /* このテストでは何もしない */ }, addListener: () => { /* このテストでは何もしない */ }, removeListener: () => { /* このテストでは何もしない */ },
             dispatchEvent: () => false,
         }),
     });
@@ -165,8 +166,8 @@ describe('背景と閉じるボタン', () => {
     });
 
     it('器の中の子要素のクリックでは閉じない（座標に関わらず）', () => {
-        world().querySelector('.sheet-tab')!.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 0, clientY: 0 }));
-        world().querySelector('#characters-overlay')!.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 0, clientY: 0 }));
+        required(world().querySelector('.sheet-tab'), '.sheet-tab').dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 0, clientY: 0 }));
+        required(world().querySelector('#characters-overlay'), '#characters-overlay').dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: 0, clientY: 0 }));
         expect(world().open).toBe(true);
     });
 
@@ -238,7 +239,7 @@ describe('閉じたらフォーカスが戻る', () => {
         sheet.open(world(), { opener: b() });
         closeBtnOf(world()).focus();
         b().remove();
-        expect(() => sheet.close(world())).not.toThrow();
+        expect(() => { sheet.close(world()); }).not.toThrow();
         expect(world().open).toBe(false);
         expect(document.activeElement).not.toBe(b());
     });
@@ -399,7 +400,7 @@ describe('掴む操作（スマホ幅）', () => {
         it('タブの上から 8px 以上動かしたら、そのタブの click はタブに届かない', () => {
             sheet.init(world());
             sheet.open(world());
-            const tab = world().querySelector<HTMLButtonElement>('.sheet-tab')!;
+            const tab = required(world().querySelector<HTMLButtonElement>('.sheet-tab'), '.sheet-tab');
             const onTab = vi.fn();
             tab.addEventListener('click', onTab);
             drag(tab, 500, [[490, 500]], 'up');
@@ -433,7 +434,7 @@ describe('掴む操作（スマホ幅）', () => {
         it('見出しの帯のリンク（「ページで開く」）の上からは掴まない', () => {
             sheet.init(world());
             sheet.open(world());
-            const link = world().querySelector('#world-sheet-page svg')!;
+            const link = required(world().querySelector('#world-sheet-page svg'), '#world-sheet-page svg');
             drag(link, 500, [[400, 500]], 'up');
             expect(world().style.height).toBe('');
         });
@@ -441,7 +442,7 @@ describe('掴む操作（スマホ幅）', () => {
         it('見出しの帯の入力欄の上からは掴まない', () => {
             // 実物では用語の検索欄が帯に乗りうる。断片には無いので 1 つ足す
             const input = document.createElement('input');
-            world().querySelector('.sheet-head')!.appendChild(input);
+            required(world().querySelector('.sheet-head'), '.sheet-head').appendChild(input);
             sheet.init(world());
             sheet.open(world());
             drag(input, 500, [[400, 500]], 'up');
@@ -451,7 +452,7 @@ describe('掴む操作（スマホ幅）', () => {
         it('本文（.sheet-body）の上からは掴まない', () => {
             sheet.init(world());
             sheet.open(world());
-            drag(world().querySelector('#characters-overlay')!, 500, [[400, 500]], 'up');
+            drag(required(world().querySelector('#characters-overlay'), '#characters-overlay'), 500, [[400, 500]], 'up');
             expect(world().style.height).toBe('');
         });
 

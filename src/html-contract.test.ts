@@ -33,6 +33,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
+import { required } from './core/required';
 
 const ROOT = resolve(__dirname, '..');
 
@@ -269,7 +270,7 @@ describe('HTML の書き方の契約（全シェル・全断片）', () => {
         expect(data).toBeGreaterThan(row);
         const input = /<input type="range" id="([\w-]+)" min="0" max="100" step="1">/.exec(html);
         expect(input).not.toBeNull();
-        expect(html).toContain(`<label class="settings-row__label" for="${input![1]}">読書点の位置</label>`);
+        expect(html).toContain(`<label class="settings-row__label" for="${required(input, '読書点の位置のスライダー')[1]}">読書点の位置</label>`);
         const ends = [...html.slice(row, data).matchAll(/<span>([^<]+)<\/span>/g)].map(m => m[1]);
         expect(ends).toEqual(['読み始め側', '読み終わり側']);
     });
@@ -295,8 +296,8 @@ describe('HTML の書き方の契約：名前・見出し・読み上げ', () =>
         const html = stripNonMarkup(read('index.html'));
         const inner = /<div id="idx-hero-track"[^>]*>([^]*?)<\/div>/.exec(html);
         expect(inner).not.toBeNull();
-        expect(openTags(inner![0])[0]).toMatch(/\stabindex="-1"/);
-        const tags = openTags(inner![1]);
+        expect(openTags(required(inner, '#idx-hero-track')[0])[0]).toMatch(/\stabindex="-1"/);
+        const tags = openTags(required(inner, '#idx-hero-track')[1]);
         const im = tags.find(t => idOf(t) === 'idx-hero-img') ?? '';
         expect(im).not.toBe('');
         expect(im).not.toMatch(/\ssrc\s*=/);
@@ -405,7 +406,7 @@ function fixedFontSizes(css: string): string[] {
             const value = m[2].trim();
             // font の一括指定は「大きさ/行の高さ」より前だけを見る（行の高さは単位なしの数）
             const size = m[1] === 'font' ? value.split('/')[0] : value;
-            if (/^(inherit|initial|unset|revert|smaller|larger)$/.test(size) || /^var\(/.test(size)) continue;
+            if (/^(inherit|initial|unset|revert|smaller|larger)$/.test(size) || size.startsWith("var(")) continue;
             if (/\dpx\b/.test(size) || !/\d(rem|em|%)/.test(size)) found.push(`${r.selectors.join(', ')} { ${m[1]}: ${value} }`);
         }
     }

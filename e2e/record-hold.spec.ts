@@ -9,6 +9,7 @@ import {
     enterFromTitle, expectAtHead, expectResume, gotoToc, goBackByOpening, openExternal, openFromToc, openHold, position, readToEnd, records, scrollAndSave,
     reloadInPage, scrollToRatio, seed, setupRoutes, tryToRecord, waitReader,
 } from './_records';
+import { required } from '../src/core/required';
 
 const badge = (page: import('@playwright/test').Page) => page.locator('#badge-hold');
 
@@ -167,7 +168,7 @@ test.describe('D. 保留と札', () => {
         await openFromToc(page, 1, 2);
         // 目次から開いた 01-02 が最前線でなくなる（別の節を読み進めたことにする）。referrer は同一オリジンなので、
         // 外部 referrer のリロードは D13 の上の例で見ている。ここは「リロードで新たに付かない」の対照
-        await page.evaluate(() => localStorage.setItem('read', JSON.stringify(['02-03'])));
+        await page.evaluate(() => { localStorage.setItem('read', JSON.stringify(['02-03'])); });
         await reloadInPage(page);
         await waitReader(page);
         await expect(badge(page)).toBeHidden();
@@ -183,7 +184,7 @@ test.describe('D. 保留と札', () => {
         await page.locator('#menu-toggle').click();
         await page.getByRole('button', { name: '栞を追加' }).click();
         await page.locator('#bookmark-popup .bookmark-slot[data-slot="1"]').click();
-        const saved = JSON.parse(await page.evaluate(() => localStorage.getItem('bookmarks') ?? '[]')) as Array<{ ep: number; sec: number }>;
+        const saved = JSON.parse(await page.evaluate(() => localStorage.getItem('bookmarks') ?? '[]')) as { ep: number; sec: number }[];
         expect(saved[0]).toMatchObject({ ep: 1, sec: 2 });
         await reloadInPage(page);
         await waitReader(page);
@@ -235,11 +236,11 @@ test.describe('D. 保留と札', () => {
             await page.setViewportSize(viewport);
             await seed(page);
             await openExternal(page, '01-02');
-            const b = (await badge(page).boundingBox())!;
+            const b = required(await badge(page).boundingBox(), 'badge(page) の箱');
             await badge(page).click();
             const popup = page.locator('#hold-popup');
             await expect(popup).toBeVisible();
-            const p = (await popup.boundingBox())!;
+            const p = required(await popup.boundingBox(), 'popup の箱');
             expect(p.y).toBeGreaterThanOrEqual(b.y + b.height);
             expect(p.y).toBeLessThanOrEqual(b.y + b.height + 8);
             expect(Math.abs(p.x - b.x)).toBeLessThanOrEqual(2);
@@ -254,16 +255,15 @@ test.describe('D. 保留と札', () => {
     test('D18 札は押せる範囲が札だけで、それ以外は今までどおり本文が受ける', async ({ page }) => {
         await seed(page);
         await openExternal(page, '01-02');
-        const box = await badge(page).boundingBox();
-        expect(box).not.toBeNull();
-        expect(box!.width).toBeLessThan(160);
-        expect(box!.height).toBeLessThan(48);
-        const hit = await page.evaluate(({ x, y }) => (document.elementFromPoint(x, y) as HTMLElement | null)?.id ?? '', { x: box!.x + box!.width + 8, y: box!.y + box!.height / 2 });
+        const box = required(await badge(page).boundingBox(), '札の箱');
+        expect(box.width).toBeLessThan(160);
+        expect(box.height).toBeLessThan(48);
+        const hit = await page.evaluate(({ x, y }) => (document.elementFromPoint(x, y) as HTMLElement | null)?.id ?? '', { x: box.x + box.width + 8, y: box.y + box.height / 2 });
         expect(hit).not.toBe('badge-hold');
         // 札以外の場所のホイールは今までどおり本文を動かす
         // 回す点は本文の器（#main-container）の中で、固定のボタンに重ならない所。画面の中央は開幕の「もどる」
         // （#opening-back。器の外の固定要素）の上に当たり、札とは関係なくホイールが本文へ届かないブラウザがある
-        const viewport = page.viewportSize()!;
+        const viewport = required(page.viewportSize(), 'ビューポートの大きさ');
         const pt = { x: viewport.width / 2, y: viewport.height - 120 };
         const under = await page.evaluate(({ x, y }) => {
             const el = document.elementFromPoint(x, y);

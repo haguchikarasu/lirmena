@@ -19,11 +19,11 @@ function memoryStorage(): Storage {
     const map = new Map<string, string>();
     return {
         get length() { return map.size; },
-        clear: () => map.clear(),
-        getItem: (k: string) => (map.has(k) ? map.get(k)! : null),
+        clear: () => { map.clear(); },
+        getItem: (k: string) => (map.get(k) ?? null),
         key: (i: number) => [...map.keys()][i] ?? null,
         removeItem: (k: string) => { map.delete(k); },
-        setItem: (k: string, v: string) => { map.set(k, String(v)); },
+        setItem: (k: string, v: string) => { map.set(k, v); },
     };
 }
 
@@ -103,7 +103,7 @@ describe('キー名を変えない', () => {
         storage.addBookmark({ ep: 1, sec: 2, scene: 0 }, 0.5, 2);
         expect(json('read')).toEqual(['01-02']);
         expect(new Set(json('reached') as string[])).toEqual(new Set(['01-02', 'vol01-af']));
-        expect((json('bookmarks') as Array<{ slot: number }>)[0].slot).toBe(2);
+        expect((json('bookmarks') as { slot: number }[])[0].slot).toBe(2);
     });
 });
 
@@ -196,7 +196,7 @@ describe('目次の表示用の読み出し', () => {
         storage.addBookmark({ ep: 1, sec: 1, scene: 0 }, 0, 1);
         storage.addBookmark({ ep: 1, sec: 2, scene: 0 }, 0, 3);
         storage.removeBookmark(1);
-        expect((json('bookmarks') as Array<{ slot: number }>).map((b) => b.slot)).toEqual([3]);
+        expect((json('bookmarks') as { slot: number }[]).map((b) => b.slot)).toEqual([3]);
         storage.removeBookmark(3);
         expect(localStorage.getItem('bookmarks')).toBeNull();
     });

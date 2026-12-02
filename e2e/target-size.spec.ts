@@ -18,6 +18,7 @@
 
 import { test, expect } from './_fixtures';
 import type { Browser, Page, Locator } from '@playwright/test';
+import { required } from '../src/core/required';
 
 type Env = { name: string; viewport: { width: number; height: number }; touch: boolean };
 const PC: Env = { name: 'PC 1280×800', viewport: { width: 1280, height: 800 }, touch: false };
@@ -202,7 +203,7 @@ for (const env of [PC, PHONE]) {
                 // 1 枚目にいることを確かめてから、丸の外を押す（次へ進むなら dots の位置が変わる／閉じなければ見えたまま）
                 const dotIndex = () => dlg.locator('.tutorial-dots .dot').evaluateAll((ds) => ds.findIndex((d) => d.classList.contains('is-on')));
                 expect(await dotIndex()).toBe(0);
-                const b = (await close.boundingBox())!;
+                const b = required(await close.boundingBox(), 'close の箱');
                 await page.mouse.click(b.x + b.width / 2 + 20, b.y + b.height / 2);
                 await expect(dlg).toBeHidden();
             } finally { await page.context().close(); }
@@ -224,7 +225,7 @@ for (const env of [PC, PHONE]) {
                 const labels = page.locator('#content-changelog-filter label');
                 await expect(labels).toHaveCount(3);
                 for (let i = 0; i < 3; i++) {
-                    const w = (await labels.nth(i).boundingBox())!.width;
+                    const w = required(await labels.nth(i).boundingBox(), 'labels.nth(i) の箱').width;
                     const s = await labelSpan(labels.nth(i));
                     expect(s.h, `札 ${i} の縦`).toBeGreaterThanOrEqual(MIN_H);
                     expect(s.w, `札 ${i} の横`).toBeGreaterThanOrEqual(w - W_TOL);
@@ -241,7 +242,7 @@ for (const env of [PC, PHONE]) {
                 // 札の上端から 5px 上（見える札の外・広げた範囲）を押すとチェックが切り替わる
                 const input = labels.nth(0).locator('input');
                 const before = await input.isChecked();
-                const box = (await labels.nth(0).boundingBox())!;
+                const box = required(await labels.nth(0).boundingBox(), 'labels.nth(0) の箱');
                 await page.mouse.click(box.x + box.width / 2, box.y - 5);
                 expect(await input.isChecked()).toBe(!before);
             } finally { await page.context().close(); }
@@ -268,12 +269,12 @@ for (const env of [PC, PHONE, LANDSCAPE]) {
                 await expect(labels).toHaveCount(3);
 
                 for (let i = 0; i < 3; i++) {
-                    const w = (await labels.nth(i).boundingBox())!.width;
+                    const w = required(await labels.nth(i).boundingBox(), 'labels.nth(i) の箱').width;
                     const s = await labelSpan(labels.nth(i));
                     expect(s.h, `札 ${i} の縦`).toBeGreaterThanOrEqual(MIN_H);
                     expect(s.w, `札 ${i} の横`).toBeGreaterThanOrEqual(w - W_TOL);
                     // 「目次へ」の矩形と、押せる範囲（縦横の線上で測った矩形）が重ならない（scrollIntoView の後に矩形を取り直す）
-                    const idx = (await page.locator('#btn-title-index').boundingBox())!;
+                    const idx = required(await page.locator('#btn-title-index').boundingBox(), 'page.locator(#btn-title-index) の箱');
                     const overlapX = s.x0 < idx.x + idx.width && s.x1 > idx.x;
                     const overlapY = s.y0 < idx.y + idx.height && s.y1 > idx.y;
                     expect(overlapX && overlapY, `札 ${i} の範囲が「目次へ」に被る`).toBe(false);
@@ -295,7 +296,7 @@ for (const env of [PC, PHONE, LANDSCAPE]) {
                 // 札の上端から 10px 上（見える札の外・広げた範囲）を押すとチェックが切り替わる
                 const input = labels.nth(0).locator('input');
                 const before = await input.isChecked();
-                const box = (await labels.nth(0).boundingBox())!;
+                const box = required(await labels.nth(0).boundingBox(), 'labels.nth(0) の箱');
                 await page.mouse.click(box.x + box.width / 2, box.y - 10);
                 expect(await input.isChecked()).toBe(!before);
             } finally { await page.context().close(); }

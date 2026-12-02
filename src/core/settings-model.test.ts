@@ -30,11 +30,11 @@ function memoryStorage(): Storage {
     const map = new Map<string, string>();
     return {
         get length() { return map.size; },
-        clear: () => map.clear(),
-        getItem: (k: string) => (map.has(k) ? map.get(k)! : null),
+        clear: () => { map.clear(); },
+        getItem: (k: string) => (map.get(k) ?? null),
         key: (i: number) => [...map.keys()][i] ?? null,
         removeItem: (k: string) => { map.delete(k); },
-        setItem: (k: string, v: string) => { map.set(k, String(v)); },
+        setItem: (k: string, v: string) => { map.set(k, v); },
     };
 }
 

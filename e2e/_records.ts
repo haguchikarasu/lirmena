@@ -25,7 +25,7 @@ export function buildStory(opts: StoryOptions = {}): unknown {
         if (opts.publish?.includes(key)) return true;
         return base;
     };
-    const ep = (id: number, secs: Array<[number, boolean]>) => ({
+    const ep = (id: number, secs: [number, boolean][]) => ({
         id,
         title: `第${id}話の題`,
         sections: secs.map(([s, base]) => ({ id: s, published: isPub(id, s, base) })),
@@ -110,7 +110,7 @@ export async function waitReader(page: Page): Promise<void> {
     await expect(page.locator('#loading')).toBeHidden();
     await expect(page.locator('#scene-content .scene').first()).toBeAttached();
     await page.evaluate(() => new Promise<void>((res) => {
-        requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => res())));
+        requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => { res(); })));
     }));
 }
 
@@ -160,7 +160,8 @@ export type Pos = { progress: number; range: number; client: number; ratio: numb
 // 進行軸の現在位置。書字方向の差は axis.ts と同じ式で吸収する。
 export async function position(page: Page): Promise<Pos> {
     return page.evaluate(() => {
-        const c = document.querySelector<HTMLElement>('#main-container')!;
+        const c = document.querySelector<HTMLElement>('#main-container');
+        if (!c) throw new Error('#main-container が無い');
         const v = document.documentElement.getAttribute('data-writing-mode') === 'vertical';
         const progress = v ? Math.abs(c.scrollLeft) : c.scrollTop;
         const range = v ? c.scrollWidth - c.clientWidth : c.scrollHeight - c.clientHeight;
@@ -172,12 +173,13 @@ export async function position(page: Page): Promise<Pos> {
 // 進行軸の forward 位置を書く（scroll イベントが飛ぶ）。
 export async function scrollForward(page: Page, forward: number): Promise<void> {
     await page.evaluate((f) => {
-        const c = document.querySelector<HTMLElement>('#main-container')!;
+        const c = document.querySelector<HTMLElement>('#main-container');
+        if (!c) throw new Error('#main-container が無い');
         if (document.documentElement.getAttribute('data-writing-mode') === 'vertical') c.scrollLeft = -f;
         else c.scrollTop = f;
     }, forward);
     await page.evaluate(() => new Promise<void>((res) => {
-        requestAnimationFrame(() => requestAnimationFrame(() => res()));
+        requestAnimationFrame(() => requestAnimationFrame(() => { res(); }));
     }));
 }
 
@@ -223,7 +225,7 @@ export async function goBackByOpening(page: Page, toFile: string): Promise<void>
 // （navigation の type が navigate、history.state が消え、履歴が 1 つ増える。microsoft/playwright#22640）。サイトはリロードを
 // navigation の type で見分けるので、それでは「リロード」の検査にならない。3 ブラウザとも同じこの書き方で読み込み直す。
 export async function reloadInPage(page: Page): Promise<void> {
-    await Promise.all([page.waitForEvent('load'), page.evaluate(() => location.reload())]);
+    await Promise.all([page.waitForEvent('load'), page.evaluate(() => { location.reload(); })]);
 }
 
 // 外部流入で本文・あとがきを開く（referer を渡さなければ referrer は空）。name は "01-02" や "vol01-afterword"。

@@ -10,8 +10,9 @@
  */
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { installDialogStub } from '../test-support/dialog-stub';
+import { required } from '../core/required';
 
 const SHARE_HTML = readFileSync(resolve(__dirname, '../../templates/parts/share.html'), 'utf-8');
 
@@ -20,13 +21,13 @@ async function load(): Promise<typeof import('./share')> {
     return import('./share');
 }
 
-const btn = (kind: string) => document.querySelector<HTMLButtonElement>(`[data-share="${kind}"]`)!;
+const btn = (kind: string) => required(document.querySelector<HTMLButtonElement>(`[data-share="${kind}"]`), `[data-share="${kind}"]`);
 const OPEN_ARGS = ['_blank', 'noopener,noreferrer'];
 
 let restoreDialog: () => void;
-let writeText: ReturnType<typeof vi.fn>;
+let writeText: Mock<(text: string) => Promise<void>>;
 let openSpy: ReturnType<typeof vi.fn>;
-const origOpen = window.open;
+const origOpen = window.open.bind(window);
 
 beforeEach(() => {
     restoreDialog = installDialogStub();
@@ -62,7 +63,7 @@ describe('3 つの動作', () => {
         writeText.mockImplementation(() => Promise.reject(new Error('denied')));
         const share = await load();
         share.init();
-        expect(() => btn('copy').click()).not.toThrow();
+        expect(() => { btn('copy').click(); }).not.toThrow();
         await new Promise((r) => setTimeout(r, 0));
         expect(unhandled).not.toHaveBeenCalled();
         process.off('unhandledRejection', unhandled);
@@ -101,8 +102,8 @@ describe('3 つの動作', () => {
 });
 
 describe('リンクをコピーの知らせ', () => {
-    const status = () => document.getElementById('share-status')!;
-    const toast = () => document.getElementById('share-toast')!;
+    const status = () => required(document.getElementById('share-status'), 'share-status');
+    const toast = () => required(document.getElementById('share-toast'), 'share-toast');
     // writeText の結果を待つ（await の続きが走るまで）
     const settle = () => vi.advanceTimersByTimeAsync(0);
 
@@ -117,7 +118,7 @@ describe('リンクをコピーの知らせ', () => {
             expect(el.textContent).toBe('');
         }
         expect(toast().closest('dialog')).toBeNull();
-        expect(status().closest('dialog')!.id).toBe('share-popup');
+        expect(required(status().closest('dialog'), '共有ポップアップ').id).toBe('share-popup');
         expect(status().closest('button')).toBeNull();
     });
 
@@ -220,7 +221,7 @@ describe('リンクをコピーの知らせ', () => {
 
     it('結果を待つ間に読者がシートを閉じていたら、失敗もページの下に出す', async () => {
         let reject!: (e: Error) => void;
-        writeText.mockImplementation(() => new Promise((_, rej) => { reject = rej; }));
+        writeText.mockImplementation(() => new Promise<void>((_, rej) => { reject = rej; }));
         const share = await load();
         share.init();
         share.open();
@@ -259,7 +260,7 @@ describe('open / close / isOpen', () => {
         const share = await load();
         share.init();
         share.open(opener);
-        document.querySelector<HTMLElement>('[data-sheet-close]')!.click();
+        required(document.querySelector<HTMLElement>('[data-sheet-close]'), '[data-sheet-close]').click();
         expect(share.isOpen()).toBe(false);
         expect(document.activeElement).toBe(opener);
     });
@@ -269,9 +270,9 @@ describe('断片の無いページ', () => {
     it('init・open・close が何もしない（例外を出さない）。isOpen は偽', async () => {
         document.body.innerHTML = '';
         const share = await load();
-        expect(() => share.init()).not.toThrow();
-        expect(() => share.open()).not.toThrow();
-        expect(() => share.close()).not.toThrow();
+        expect(() => { share.init(); }).not.toThrow();
+        expect(() => { share.open(); }).not.toThrow();
+        expect(() => { share.close(); }).not.toThrow();
         expect(share.isOpen()).toBe(false);
     });
 });

@@ -7,9 +7,10 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import * as progress from './progress';
+import { required } from './core/required';
 
-const fill = (): HTMLElement => document.getElementById('progress-fill')!;
-const bar = (): HTMLElement => document.getElementById('progress-bar')!;
+const fill = (): HTMLElement => required(document.getElementById('progress-fill'), 'progress-fill');
+const bar = (): HTMLElement => required(document.getElementById('progress-bar'), 'progress-bar');
 
 beforeEach(() => {
     document.body.innerHTML = '<div id="progress-bar" hidden><div id="progress-fill"></div></div>';
@@ -34,7 +35,7 @@ describe('progress.update', () => {
 
     it('バーが無いページでは何もしない', () => {
         document.body.innerHTML = '';
-        expect(() => progress.update(0.5)).not.toThrow();
+        expect(() => { progress.update(0.5); }).not.toThrow();
     });
 });
 

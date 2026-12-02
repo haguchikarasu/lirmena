@@ -27,8 +27,8 @@ async function setup(page: Page, items: Record<string, string> = {}, story: unkn
     await page.addInitScript((kv) => {
         for (const [k, v] of Object.entries(kv)) localStorage.setItem(k, v);
     }, { schemaVersion: '5', ...items });
-    await page.route('**/story.json', (route: Route) => {
-        route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(story) });
+    await page.route('**/story.json', async (route: Route) => {
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(story) });
     });
 }
 
@@ -264,9 +264,12 @@ test.describe('設定シート（上の帯の ⚙）', () => {
 // 入れ替えると、Tab と読み上げの順が見た目と食い違う）
 test.describe('最新の位置（画面幅で DOM の位置を移す）', () => {
     const state = (page: Page) => page.evaluate(() => {
-        const news = document.getElementById('idx-news')!;
-        const nav = document.getElementById('idx-ep-nav')!;
-        const side = document.getElementById('idx-side')!;
+        const news = document.getElementById('idx-news');
+        if (!news) throw new Error('idx-news が無い');
+        const nav = document.getElementById('idx-ep-nav');
+        if (!nav) throw new Error('idx-ep-nav が無い');
+        const side = document.getElementById('idx-side');
+        if (!side) throw new Error('idx-side が無い');
         return {
             beforeNav: !!(news.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_FOLLOWING),
             aboveNav: news.getBoundingClientRect().top < nav.getBoundingClientRect().top,
@@ -355,12 +358,16 @@ test.describe('フォーカスした要素が上の帯の裏に隠れない', ()
         const r = await head.evaluate(async (el) => {
             const frame = () => new Promise(res => requestAnimationFrame(() => requestAnimationFrame(res)));
             // 見出しの上端を画面の上から 8px（帯の裏）に置く
-            document.scrollingElement!.scrollTop += el.getBoundingClientRect().top - 8;
+            const scroller = document.scrollingElement;
+            if (!scroller) throw new Error('scrollingElement が無い');
+            scroller.scrollTop += el.getBoundingClientRect().top - 8;
             await frame();
             const before = el.getBoundingClientRect().bottom;
             (el as HTMLElement).focus();
             await frame();
-            return { before, top: el.getBoundingClientRect().top, bar: document.getElementById('idx-topbar')!.getBoundingClientRect().bottom };
+            const topbar = document.getElementById('idx-topbar');
+            if (!topbar) throw new Error('idx-topbar が無い');
+            return { before, top: el.getBoundingClientRect().top, bar: topbar.getBoundingClientRect().bottom };
         });
         // 前提：フォーカスする前は見出しが丸ごと帯の裏にある
         expect(r.before).toBeLessThan(r.bar);

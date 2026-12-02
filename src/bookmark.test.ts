@@ -24,8 +24,7 @@ import {
 } from './bookmark';
 import type { SceneAddress } from './types';
 
-const seed = (key: string, value: unknown) =>
-    localStorage.setItem(key, JSON.stringify(value));
+const seed = (key: string, value: unknown) => { localStorage.setItem(key, JSON.stringify(value)); };
 
 beforeEach(() => {
     localStorage.clear();
@@ -294,7 +293,7 @@ describe('固定スロットへの保存（addBookmark・割合）', () => {
         init();
         addBookmark(addr(1, 2), 0.3, 2);
         expect(getBookmarks()).toEqual([
-            { slot: 2, ep: 1, sec: 2, scene: 0, ratio: 0.3, savedAt: expect.any(Number) },
+            { slot: 2, ep: 1, sec: 2, scene: 0, ratio: 0.3, savedAt: expect.any(Number) as number },
         ]);
     });
 

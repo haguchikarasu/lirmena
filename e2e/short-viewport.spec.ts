@@ -141,7 +141,7 @@ const SCENES: Scene[] = [
 // 有限のアニメーション・トランジション（シートの開く動きなど）が終わるまで待つ。終わりの無いものは待たない
 async function settle(page: Page): Promise<void> {
     await page.evaluate(async () => {
-        const raf = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => r()));
+        const raf = (): Promise<void> => new Promise((r) => requestAnimationFrame(() => { r(); }));
         await document.fonts.ready;
         const deadline = performance.now() + 5000;
         for (;;) {
@@ -168,7 +168,7 @@ function measure({ W, H }: { W: number; H: number }): Report {
         return `${el.tagName.toLowerCase()}${id}${cls}${label ? `「${label}」` : ''}`;
     };
     const fmt = (r: DOMRect): string => `[${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}×${Math.round(r.height)}]`;
-    const vis = (el: Element): boolean => el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true } as CheckVisibilityOptions);
+    const vis = (el: Element): boolean => el.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true });
     const scrollKinds = new Set(['auto', 'scroll']);
     const isClip = (v: string): boolean => v !== 'visible';
     // 書字方向が右から左の箱は scrollLeft が 0 から負へ動く
@@ -285,7 +285,8 @@ for (const size of SIZES) {
                 await scene.prep(page);
                 await settle(page);
                 const m = await page.evaluate(measure, { W: size.width, H: size.height });
-                const unreachable = scene.mayHide ? m.unreachable.filter((u: string) => !scene.mayHide!.test(u)) : m.unreachable;
+                const mayHide = scene.mayHide;
+                                const unreachable = mayHide ? m.unreachable.filter((u: string) => !mayHide.test(u)) : m.unreachable;
                 expect.soft(unreachable, `届かない操作部品（data-device=${m.device}）`).toEqual([]);
                 expect.soft(m.collapsed, '潰れたスクロールの箱').toEqual([]);
                 expect.soft(m.docW, '文書の横のはみ出し（scrollWidth）').toBeLessThanOrEqual(size.width);

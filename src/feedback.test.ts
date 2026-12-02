@@ -10,6 +10,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import * as state from './state';
 import { init, MARSHMALLOW_URL } from './feedback';
+import { required } from './core/required';
 
 describe('feedback.init', () => {
     beforeEach(() => {
@@ -19,7 +20,7 @@ describe('feedback.init', () => {
 
     it('要素が何も無くても例外を投げない（title.html のように何も置かないページで安全）', () => {
         vi.spyOn(state, 'getShareContext').mockReturnValue({ kind: 'sec', ep: 1, sec: 1 });
-        expect(() => init()).not.toThrow();
+        expect(() => { init(); }).not.toThrow();
     });
 
     it('MARSHMALLOW_URL は marshmallow-qa.com の URL（作品全体で1箱）', () => {
@@ -33,7 +34,7 @@ describe('feedback.init', () => {
 
             init();
 
-            const btn = document.querySelector<HTMLAnchorElement>('#btn-share-x')!;
+            const btn = required(document.querySelector<HTMLAnchorElement>('#btn-share-x'), '#btn-share-x');
             expect(btn.href).toContain('https://x.com/intent/tweet?');
             const params = new URLSearchParams(btn.href.split('?')[1]);
             const expectedUrl = location.origin + location.pathname;
@@ -47,7 +48,7 @@ describe('feedback.init', () => {
 
             init();
 
-            const btn = document.querySelector<HTMLAnchorElement>('#btn-share-x')!;
+            const btn = required(document.querySelector<HTMLAnchorElement>('#btn-share-x'), '#btn-share-x');
             const params = new URLSearchParams(btn.href.split('?')[1]);
             expect(params.get('text')).toContain('✨輝くもの《リルメナ》✨第2話 #3\n');
         });
@@ -58,7 +59,7 @@ describe('feedback.init', () => {
 
             init();
 
-            const btn = document.querySelector<HTMLAnchorElement>('#btn-share-x')!;
+            const btn = required(document.querySelector<HTMLAnchorElement>('#btn-share-x'), '#btn-share-x');
             const params = new URLSearchParams(btn.href.split('?')[1]);
             expect(params.get('text')).toContain('✨輝くもの《リルメナ》✨第12話 #34\n');
         });
@@ -69,7 +70,7 @@ describe('feedback.init', () => {
 
             init();
 
-            const btn = document.querySelector<HTMLAnchorElement>('#btn-share-x')!;
+            const btn = required(document.querySelector<HTMLAnchorElement>('#btn-share-x'), '#btn-share-x');
             expect(btn.href).toContain('%0A'); // \n の percent encoding
         });
 
@@ -79,7 +80,7 @@ describe('feedback.init', () => {
 
             init();
 
-            const btn = document.querySelector<HTMLAnchorElement>('#btn-share-x')!;
+            const btn = required(document.querySelector<HTMLAnchorElement>('#btn-share-x'), '#btn-share-x');
             const query = btn.href.split('?')[1];
             expect(query).not.toContain('#');
             expect(query).toContain('%23'); // # の percent encoding
@@ -94,7 +95,7 @@ describe('feedback.init', () => {
 
             init();
 
-            const btn = document.querySelector<HTMLAnchorElement>('#btn-share-marshmallow')!;
+            const btn = required(document.querySelector<HTMLAnchorElement>('#btn-share-marshmallow'), '#btn-share-marshmallow');
             expect(btn.href).toBe(MARSHMALLOW_URL);
         });
 
@@ -104,7 +105,7 @@ describe('feedback.init', () => {
 
             init();
 
-            const btn = document.querySelector<HTMLAnchorElement>('#btn-share-marshmallow')!;
+            const btn = required(document.querySelector<HTMLAnchorElement>('#btn-share-marshmallow'), '#btn-share-marshmallow');
             expect(btn.href).toBe(MARSHMALLOW_URL);
         });
     });
@@ -121,7 +122,7 @@ describe('feedback.init', () => {
 
             init();
 
-            const group = document.querySelector<HTMLElement>('#btn-share-group')!;
+            const group = required(document.querySelector<HTMLElement>('#btn-share-group'), '#btn-share-group');
             expect(group.hidden).toBe(false);
         });
 
@@ -129,7 +130,7 @@ describe('feedback.init', () => {
             vi.spyOn(state, 'getShareContext').mockReturnValue({ kind: 'sec', ep: 1, sec: 1 });
             document.body.innerHTML = '';
 
-            expect(() => init()).not.toThrow();
+            expect(() => { init(); }).not.toThrow();
         });
 
         it('内部 <a> の hidden は触らない（wrapper 側で一元管理する契約）', () => {
@@ -144,8 +145,8 @@ describe('feedback.init', () => {
 
             init();
 
-            const x = document.querySelector<HTMLAnchorElement>('#btn-share-x')!;
-            const m = document.querySelector<HTMLAnchorElement>('#btn-share-marshmallow')!;
+            const x = required(document.querySelector<HTMLAnchorElement>('#btn-share-x'), '#btn-share-x');
+            const m = required(document.querySelector<HTMLAnchorElement>('#btn-share-marshmallow'), '#btn-share-marshmallow');
             expect(x.hidden).toBe(true); // feedback は触らない（wrapper 側で見せる契約）
             expect(m.hidden).toBe(true);
         });
@@ -156,8 +157,8 @@ describe('feedback.init', () => {
             vi.spyOn(state, 'getShareContext').mockReturnValue({ kind: 'sec', ep: 1, sec: 1 });
             document.body.innerHTML = '<a id="btn-share-x"></a>';
 
-            expect(() => init()).not.toThrow();
-            const x = document.querySelector<HTMLAnchorElement>('#btn-share-x')!;
+            expect(() => { init(); }).not.toThrow();
+            const x = required(document.querySelector<HTMLAnchorElement>('#btn-share-x'), '#btn-share-x');
             expect(x.href).toContain('https://x.com/intent/tweet?');
         });
 
@@ -165,8 +166,8 @@ describe('feedback.init', () => {
             vi.spyOn(state, 'getShareContext').mockReturnValue({ kind: 'sec', ep: 1, sec: 1 });
             document.body.innerHTML = '<a id="btn-share-marshmallow"></a>';
 
-            expect(() => init()).not.toThrow();
-            const m = document.querySelector<HTMLAnchorElement>('#btn-share-marshmallow')!;
+            expect(() => { init(); }).not.toThrow();
+            const m = required(document.querySelector<HTMLAnchorElement>('#btn-share-marshmallow'), '#btn-share-marshmallow');
             expect(m.href).toBe(MARSHMALLOW_URL);
         });
     });

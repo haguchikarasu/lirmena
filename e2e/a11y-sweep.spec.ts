@@ -158,7 +158,7 @@ async function sweepTargets(page: Page): Promise<TargetResult> {
             const r = el.getBoundingClientRect();
             return r.width > 0 && r.height > 0;
         };
-        const disabled = (el: Element): boolean => (el as HTMLButtonElement).disabled === true || el.getAttribute('aria-disabled') === 'true';
+        const disabled = (el: Element): boolean => (el as HTMLButtonElement).disabled || el.getAttribute('aria-disabled') === 'true';
 
         // 対象を集める。label に入った（か label[for] で結ばれた）input は、見えている label を測る
         const targets: Element[] = [];
@@ -166,7 +166,7 @@ async function sweepTargets(page: Page): Promise<TargetResult> {
             if (disabled(el)) continue;
             let t: Element = el;
             const labels = (el as HTMLInputElement).labels;
-            if (labels && labels.length && shown(labels[0])) t = labels[0];
+            if (labels?.length && shown(labels[0])) t = labels[0];
             else if (!shown(el)) continue;
             if (!targets.includes(t) && !targets.some((o) => o !== t && o.contains(t) && o.matches(SEL))) targets.push(t);
         }
@@ -259,7 +259,8 @@ type TextProbe = { desc: string; fg: number[]; alpha: number; layers: number[][]
 async function collectTexts(page: Page, viewportOnly: boolean): Promise<TextProbe[]> {
     return page.evaluate((onlyInView) => {
         // 色の文字列を sRGB の [r, g, b, a] にする。計算後の色は oklab() などで返ることがあるので、数字を拾わずに 1px の canvas に塗って読む
-        const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+        const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+        if (!ctx) throw new Error('canvas の 2d コンテキストが無い');
         const parse = (s: string): number[] => {
             ctx.clearRect(0, 0, 1, 1);
             ctx.fillStyle = s;
@@ -396,7 +397,7 @@ for (const env of ENVS) {
                 const small: string[] = [];
                 const low: string[] = [];
 
-                const phases: Phase[] = screen.phases ?? [{ name: '', go: async () => undefined }];
+                const phases: Phase[] = screen.phases ?? [{ name: '', go: () => Promise.resolve() }];
                 for (const phase of phases) {
                     await phase.go(page);
                     await settle(page);
@@ -422,7 +423,7 @@ for (const env of ENVS) {
                             solid++;
                             if (j.ratio < j.need) low.push(line);
                         } else if (j.ratio >= j.need) pictureOk++;
-                        else unknown.push(`${x.desc}`);
+                        else unknown.push(x.desc);
                     }
                     note(`${at}コントラスト：単色の地で見た文字`, String(solid));
                     note(`${at}コントラスト：絵の上だが、絵が何色でも足りる文字`, String(pictureOk));

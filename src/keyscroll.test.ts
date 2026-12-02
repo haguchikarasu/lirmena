@@ -8,6 +8,7 @@
  */
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { init, resolveKey, type KeyInput } from './keyscroll';
+import { required } from './core/required';
 
 const key = (k: string, over: Partial<KeyInput> = {}): KeyInput =>
     ({ key: k, shift: false, ctrl: false, alt: false, meta: false, mode: 'horizontal', ...over });
@@ -57,12 +58,12 @@ describe('keydown（受ける場面と、頼む量）', () => {
     let container: HTMLElement;
     let scrollTo: ReturnType<typeof vi.fn>;
 
-    beforeAll(() => init());
+    beforeAll(() => { init(); });
 
     beforeEach(() => {
         document.body.innerHTML =
             '<button id="btn">ボタン</button><a id="link" href="#x">リンク</a><input id="field"><main id="main-container"><article id="scene-content"><p>本文</p></article></main>';
-        container = document.getElementById('main-container')!;
+        container = required(document.getElementById('main-container'), 'main-container');
         scrollTo = vi.fn();
         Object.assign(container, { scrollTo });
         // 横書き：表示長 800・全長 5000（可動域 4200）。いまの位置は 1000（scrollTo は差し替えなので動かない）
@@ -72,7 +73,7 @@ describe('keydown（受ける場面と、頼む量）', () => {
             clientHeight: { value: 800, configurable: true },
             scrollHeight: { value: 5000, configurable: true },
         });
-        document.querySelector<HTMLElement>('#scene-content p')!.style.lineHeight = '36px';
+        required(document.querySelector<HTMLElement>('#scene-content p'), '#scene-content p').style.lineHeight = '36px';
     });
 
     afterEach(() => {
@@ -94,13 +95,13 @@ describe('keydown（受ける場面と、頼む量）', () => {
     });
 
     it('行の高さは段落から読む（#scene-content 自身の値は使わない）', () => {
-        document.getElementById('scene-content')!.style.lineHeight = '99px';
+        required(document.getElementById('scene-content'), 'scene-content').style.lineHeight = '99px';
         press('ArrowDown');
         expect(scrollTo).toHaveBeenLastCalledWith({ top: 1036, behavior: 'smooth' });
     });
 
     it('行の高さが読めないときは 40px', () => {
-        document.querySelector<HTMLElement>('#scene-content p')!.style.lineHeight = 'normal';
+        required(document.querySelector<HTMLElement>('#scene-content p'), '#scene-content p').style.lineHeight = 'normal';
         press('ArrowUp');
         expect(scrollTo).toHaveBeenLastCalledWith({ top: 960, behavior: 'smooth' });
     });
@@ -169,7 +170,7 @@ describe('keydown（受ける場面と、頼む量）', () => {
     });
 
     it('ボタンにフォーカスがあるとき：矢印は受け、Space はボタンに譲る', () => {
-        const btn = document.getElementById('btn')!;
+        const btn = required(document.getElementById('btn'), 'btn');
         press('ArrowDown', {}, btn);
         expect(scrollTo).toHaveBeenCalledTimes(1);
         const e = press(' ', {}, btn);
@@ -178,7 +179,7 @@ describe('keydown（受ける場面と、頼む量）', () => {
     });
 
     it('リンクにフォーカスがあるときの Space は受ける（リンクは Space では押されない）', () => {
-        const e = press(' ', {}, document.getElementById('link')!);
+        const e = press(' ', {}, required(document.getElementById('link'), 'link'));
         expect(scrollTo).toHaveBeenLastCalledWith({ top: 1700, behavior: 'smooth' });
         expect(e.defaultPrevented).toBe(true);
     });
@@ -192,7 +193,7 @@ describe('keydown（受ける場面と、頼む量）', () => {
     });
 
     it('入力欄にフォーカスがあるときは受けない', () => {
-        const e = press('ArrowDown', {}, document.getElementById('field')!);
+        const e = press('ArrowDown', {}, required(document.getElementById('field'), 'field'));
         expect(scrollTo).not.toHaveBeenCalled();
         expect(e.defaultPrevented).toBe(false);
     });
@@ -214,7 +215,7 @@ describe('keydown（受ける場面と、頼む量）', () => {
     // 決まる。jsdom はこの擬似クラスに一致させられないので、e2e/keyboard-scroll.spec.ts の K7 と e2e/menu.spec.ts が実物で見る
 
     it('ほかの処理が止めたキーは受けない', () => {
-        const stop = (e: Event) => e.preventDefault();
+        const stop = (e: Event) => { e.preventDefault(); };
         document.body.addEventListener('keydown', stop);
         press('ArrowDown');
         document.body.removeEventListener('keydown', stop);

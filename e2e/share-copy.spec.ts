@@ -10,6 +10,7 @@
 
 import { test, expect } from './_fixtures';
 import type { Page } from '@playwright/test';
+import { required } from '../src/core/required';
 
 const stubClipboard = (page: Page, ok: boolean): Promise<unknown> => page.addInitScript((succeed) => {
     const w = window as unknown as { __copied: string[] };
@@ -88,7 +89,7 @@ for (const p of PAGES) {
         const sheet = page.locator('#share-popup');
         const status = page.locator('#share-status');
         await expect(sheet).toBeVisible();
-        const before = await sheet.boundingBox();
+        const before = required(await sheet.boundingBox(), '開いた直後の sheet の箱');
 
         await sheet.getByRole('button', { name: 'リンクをコピー' }).click();
         await expect(status).toHaveText('コピーできませんでした');
@@ -97,7 +98,7 @@ for (const p of PAGES) {
         await expect(sheet).toBeVisible();
         await expect(page.locator('#share-toast')).toHaveText('');
         // 知らせが出てもシートの高さは変わらない（1 行分を空けてある）
-        expect((await sheet.boundingBox())!.height).toBeCloseTo(before!.height, 0);
+        expect(required(await sheet.boundingBox(), 'sheet の箱').height).toBeCloseTo(before.height, 0);
 
         // 閉じると消える（次に開いたときに古い失敗が残らない）
         await page.keyboard.press('Escape');
@@ -117,8 +118,8 @@ for (const width of [375, 320]) test.describe(`スマホ幅 ${width}px`, () => {
         const toast = page.locator('#share-toast');
         await expect(toast).toHaveText('リンクをコピーしました');
         await expect(toast).toBeInViewport({ ratio: 1 });
-        const t = (await toast.boundingBox())!;
-        const m = (await page.locator('#menu-toggle').boundingBox())!;
+        const t = required(await toast.boundingBox(), 'toast の箱');
+        const m = required(await page.locator('#menu-toggle').boundingBox(), 'page.locator(#menu-toggle) の箱');
         const overlap = t.x < m.x + m.width && m.x < t.x + t.width && t.y < m.y + m.height && m.y < t.y + t.height;
         expect(overlap, `知らせ ${JSON.stringify(t)} とメニュー ${JSON.stringify(m)}`).toBe(false);
     });

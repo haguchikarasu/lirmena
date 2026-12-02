@@ -11,6 +11,7 @@ import { describe, expect, it } from 'vitest';
 import { isFrontier } from './suppression';
 import { resolveResumePoint } from './volumes';
 import type { StoryData } from './types';
+import { required } from './core/required';
 
 // 第 1 巻 01-01・01-02・02-01・02-02・02-03（巻末）／第 2 巻 05-01・05-02。05-03 は未公開。
 const STORY: StoryData = [
@@ -88,8 +89,8 @@ describe('isFrontier（最前線か）', () => {
         const autos = [null, ...KEYS.map((k) => at(k))];
         for (const read of subsets) {
             for (const auto of autos) {
-                const point = resolveResumePoint(read, auto, STORY)!;
-                const pointKey = KEYS.find((k) => parse(k).ep === point.ep && parse(k).sec === point.sec)!;
+                const point = required(resolveResumePoint(read, auto, STORY), '再開地点');
+                const pointKey = required(KEYS.find((k) => parse(k).ep === point.ep && parse(k).sec === point.sec), '再開地点のキー');
                 const max = Math.max(-1, ...read.map((k) => KEYS.indexOf(k)));
                 const expected = new Set([pointKey]);
                 if (max >= 0 && max + 1 < KEYS.length) expected.add(KEYS[max + 1]);

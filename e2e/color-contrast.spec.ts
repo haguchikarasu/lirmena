@@ -22,7 +22,8 @@ async function probe(page: Page, selector: string, pseudo: string | null = null)
             const n = (s.match(/[\d.]+/g) ?? []).map(Number);
             return [n[0] ?? 0, n[1] ?? 0, n[2] ?? 0, n[3] ?? 1];
         };
-        const el = document.querySelector(sel)!;
+        const el = document.querySelector(sel);
+        if (!el) throw new Error('sel が無い');
         // 上（要素）から下（根）へ集め、不透明に当たったら止める
         const layers: number[][] = [];
         for (let n: Element | null = el; n; n = n.parentElement) {
@@ -72,7 +73,11 @@ test('本文ページの「読み込み中」', async ({ page }) => {
     await page.goto('/lirmena/contents/01-01.html');
     await expect(page.locator('#main-container')).toBeVisible();
     // 読み込みが済むと隠れるので、出して測る（色は hidden と関係ない）
-    await page.evaluate(() => { document.getElementById('loading')!.hidden = false; });
+    await page.evaluate(() => {
+            const loading = document.getElementById('loading');
+            if (!loading) throw new Error('#loading が無い');
+            loading.hidden = false;
+        });
     await expectReadable(page, '#loading');
 });
 

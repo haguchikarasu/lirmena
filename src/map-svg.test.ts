@@ -15,7 +15,7 @@ const read = (rel: string): string => readFileSync(new URL(rel, import.meta.url)
 // CSS の中の --stage-N-hue（N = 1〜5）を拾う
 function stageHues(css: string): number[] {
     return [1, 2, 3, 4, 5].map((n) => {
-        const m = css.match(new RegExp(`--stage-${n}-hue:\\s*(\\d+)`));
+        const m = new RegExp(`--stage-${n}-hue:\\s*(\\d+)`).exec(css);
         if (!m) throw new Error(`--stage-${n}-hue が見つからない`);
         return Number(m[1]);
     });
@@ -23,15 +23,15 @@ function stageHues(css: string): number[] {
 
 describe('地図の SVG とサイトの CSS の写し', () => {
     const svg = read('../public/img/eshka-map.svg');
-    const style = svg.match(/<style>([\s\S]*?)<\/style>/)?.[1] ?? '';
+    const style = (/<style>([\s\S]*?)<\/style>/.exec(svg))?.[1] ?? '';
 
     it('SVG の中の色相が _base.css・toc.css の stage の色相と一致する', () => {
         const base = stageHues(read('./styles/_base.css'));
         expect(stageHues(read('./styles/toc.css'))).toEqual(base);
         // stage 1 は既定値（svg#eshka-map{… --h:146 …}）、2〜5 は :root[data-story-stage="N"] の規則
-        const first = style.match(/svg#eshka-map\{[^}]*--h:(\d+)/);
+        const first = /svg#eshka-map\{[^}]*--h:(\d+)/.exec(style);
         const rest = [2, 3, 4, 5].map((n) => {
-            const m = style.match(new RegExp(`data-story-stage="${n}"\\][^{]*\\{--h:(\\d+)`));
+            const m = new RegExp(`data-story-stage="${n}"\\][^{]*\\{--h:(\\d+)`).exec(style);
             return m ? Number(m[1]) : NaN;
         });
         expect([Number(first?.[1]), ...rest]).toEqual(base);
@@ -44,9 +44,9 @@ describe('地図の SVG とサイトの CSS の写し', () => {
 
     it('SVG の紙・墨が _palette.css のライトの紙面と一致する', () => {
         const palette = read('./styles/_palette.css');
-        const light = palette.match(/\[data-paper="light"\]\s*\{([^}]*)\}/)?.[1] ?? '';
+        const light = (/\[data-paper="light"\]\s*\{([^}]*)\}/.exec(palette))?.[1] ?? '';
         const pick = (src: string, name: string): string | undefined =>
-            src.match(new RegExp(`${name}:\\s*(#[0-9a-f]{6})`, 'i'))?.[1].toLowerCase();
+            (new RegExp(`${name}:\\s*(#[0-9a-f]{6})`, 'i').exec(src))?.[1].toLowerCase();
         expect(pick(style, '--m-paper')).toBe(pick(light, '--surface'));
         expect(pick(style, '--m-ink')).toBe(pick(light, '--ink'));
     });

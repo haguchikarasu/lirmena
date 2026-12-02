@@ -16,35 +16,36 @@ import { resolve } from 'node:path';
 import * as panel from './settings-panel';
 import { DEFAULTS, type Settings } from '../core/settings-model';
 import { installDialogStub } from '../test-support/dialog-stub';
+import { required } from '../core/required';
 
 const PART = readFileSync(resolve(__dirname, '../../templates/parts/settings.html'), 'utf-8');
 
-let restore: () => void = () => {};
+let restore: () => void = () => { /* このテストでは何もしない */ };
 let anchor = 45;
 const setAnchor = vi.fn((v: number) => { anchor = v; });
-let reset = (): void => {};
+let reset = (): void => { /* このテストでは何もしない */ };
 
 function host() {
     return {
         current: (): Settings => ({ ...DEFAULTS }),
-        select: () => {},
-        preset: () => {},
-        reset: () => reset(),
-        clearBookmarks: () => {},
-        clearReached: () => {},
-        clearRead: () => {},
+        select: () => { /* このテストでは何もしない */ },
+        preset: () => { /* このテストでは何もしない */ },
+        reset: () => { reset(); },
+        clearBookmarks: () => { /* このテストでは何もしない */ },
+        clearReached: () => { /* このテストでは何もしない */ },
+        clearRead: () => { /* このテストでは何もしない */ },
         readingAnchor: () => anchor,
         setReadingAnchor: setAnchor,
     };
 }
 
-const range = (): HTMLInputElement => document.querySelector<HTMLInputElement>('#settings-popup input[type="range"]')!;
+const range = (): HTMLInputElement => required(document.querySelector<HTMLInputElement>('#settings-popup input[type="range"]'), '#settings-popup input[type="range"]');
 
 beforeEach(() => {
     restore = installDialogStub();
     anchor = 45;
     setAnchor.mockClear();
-    reset = () => {};
+    reset = () => { /* このテストでは何もしない */ };
     document.body.insertAdjacentHTML('beforeend', PART);
 });
 afterEach(() => {
@@ -97,7 +98,7 @@ describe('設定シート：読書点の位置のスライダー', () => {
         expect(range().value).toBe('30');
         // 確認の断片（#confirm-dialog）を置いていないので、ui/confirm は window.confirm に落ちる
         const spy = vi.spyOn(window, 'confirm').mockReturnValue(true);
-        document.querySelector<HTMLButtonElement>('.settings-action[data-action="reset"]')!.click();
+        required(document.querySelector<HTMLButtonElement>('.settings-action[data-action="reset"]'), '.settings-action[data-action="reset"]').click();
         await new Promise((r) => { setTimeout(r, 0); });
         spy.mockRestore();
         expect(range().value).toBe('55');

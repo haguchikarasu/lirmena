@@ -33,8 +33,12 @@ for (const [label, open] of [['本文', openFromReader], ['目次', openFromToc]
         await open(page);
         // ラジオの行（fieldset）だけを見る。「読書点の位置」はスライダーの行で、reading-anchor.spec.ts が見る
         const rows = await page.locator('#settings-popup fieldset.settings-row').evaluateAll((els) => els.map((row) => {
-            const l = row.querySelector('.settings-row__label')!.getBoundingClientRect();
-            const o = row.querySelector('.settings-row__opts')!.getBoundingClientRect();
+            const lEl = row.querySelector('.settings-row__label');
+            if (!lEl) throw new Error('.settings-row__label が無い');
+            const l = lEl.getBoundingClientRect();
+            const oEl = row.querySelector('.settings-row__opts');
+            if (!oEl) throw new Error('.settings-row__opts が無い');
+            const o = oEl.getBoundingClientRect();
             const r = row.getBoundingClientRect();
             return {
                 labelRight: l.right, optsLeft: o.left,
@@ -79,7 +83,9 @@ for (const [label, open] of [['本文', openFromReader], ['目次', openFromToc]
         await open(page);
         // ラジオの箱がラベルと同じ大きさ（フォーカスの輪郭線はラジオが描くので、選択肢全体を囲む）
         const gaps = await page.locator('#settings-popup .settings-opt').evaluateAll((els) => els.map((l) => {
-            const a = l.getBoundingClientRect(), b = l.querySelector('input')!.getBoundingClientRect();
+            const input = l.querySelector('input');
+            if (!input) throw new Error('選択肢の中の input が無い');
+            const a = l.getBoundingClientRect(), b = input.getBoundingClientRect();
             return Math.max(Math.abs(a.left - b.left), Math.abs(a.top - b.top), Math.abs(a.width - b.width), Math.abs(a.height - b.height));
         }));
         expect(gaps).toHaveLength(11);

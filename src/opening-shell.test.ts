@@ -17,6 +17,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { required } from './core/required';
 
 const SHELL = resolve(__dirname, '..', 'templates', 'reader.html');
 
@@ -47,8 +48,9 @@ describe('開幕アフォーダンスの静的な約束（templates/reader.html�
         it(`U2: #${id} の名前は aria-label="${name}"`, () => {
             const btn = affordance().querySelector<HTMLButtonElement>(`#${id}`);
             expect(btn, `#${id} が無い`).not.toBeNull();
-            expect(btn!.tagName).toBe('BUTTON');
-            expect(btn!.getAttribute('aria-label')).toBe(name);
+            const el = required(btn, `#${id}`);
+            expect(el.tagName).toBe('BUTTON');
+            expect(el.getAttribute('aria-label')).toBe(name);
         });
 
         // U2：見える文字と名前がずれない（WCAG 2.5.3「名前に見える文字を含む」）。文字は読み上げから外す（名前と二重に読まない）

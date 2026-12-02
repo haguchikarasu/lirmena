@@ -12,6 +12,7 @@
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './_fixtures';
 import { gotoToc, openFromToc, position, scrollForward, setupRoutes, setWritingMode, waitReader } from './_records';
+import { required } from '../src/core/required';
 
 const MODES = ['horizontal', 'vertical'] as const;
 type Mode = (typeof MODES)[number];
@@ -36,8 +37,12 @@ type Vec = { x: number; y: number };
 // 要素の中心に対する、子要素の中心のずれ（画面上の px）。CSS の回転・移動を通した後の実際の位置で測る
 async function offsetFromCenter(page: Page, outer: string, inner: string): Promise<Vec> {
     return page.evaluate(([o, i]) => {
-        const a = document.querySelector(o)!.getBoundingClientRect();
-        const b = document.querySelector(i)!.getBoundingClientRect();
+        const aEl = document.querySelector(o);
+        if (!aEl) throw new Error('o が無い');
+        const a = aEl.getBoundingClientRect();
+        const bEl = document.querySelector(i);
+        if (!bEl) throw new Error('i が無い');
+        const b = bEl.getBoundingClientRect();
         return { x: (b.left + b.width / 2) - (a.left + a.width / 2), y: (b.top + b.height / 2) - (a.top + a.height / 2) };
     }, [outer, inner] as const);
 }
@@ -48,11 +53,17 @@ async function offsetFromCenter(page: Page, outer: string, inner: string): Promi
 async function iconDirections(page: Page): Promise<{ backHead: Vec; startWide: boolean; startRotate: string; backRotate: string }> {
     const backHead = await offsetFromCenter(page, '#opening-back svg', '#opening-back svg path:nth-of-type(2)');
     const extra = await page.evaluate(() => {
-        const r = document.querySelector('#opening-start svg path')!.getBoundingClientRect();
+        const rEl = document.querySelector('#opening-start svg path');
+        if (!rEl) throw new Error('#opening-start svg path が無い');
+        const r = rEl.getBoundingClientRect();
+        const startSvg = document.querySelector('#opening-start svg');
+        if (!startSvg) throw new Error('#opening-start svg が無い');
+        const backSvg = document.querySelector('#opening-back svg');
+        if (!backSvg) throw new Error('#opening-back svg が無い');
         return {
             startWide: r.width > r.height,
-            startRotate: getComputedStyle(document.querySelector('#opening-start svg')!).rotate,
-            backRotate: getComputedStyle(document.querySelector('#opening-back svg')!).rotate,
+            startRotate: getComputedStyle(startSvg).rotate,
+            backRotate: getComputedStyle(backSvg).rotate,
         };
     });
     return { backHead, ...extra };
@@ -95,7 +106,8 @@ async function expectLandedAt(page: Page, target: number): Promise<void> {
 // 揺れのアニメーションを止めて時刻 ms に置き、アイコンの中心の画面上の位置を返す（時間の経過に頼らず決まる）
 async function iconCenterAt(page: Page, ms: number): Promise<Vec> {
     return page.evaluate((t) => {
-        const svg = document.querySelector('#opening-start svg')!;
+        const svg = document.querySelector('#opening-start svg');
+        if (!svg) throw new Error('#opening-start svg が無い');
         const anims = svg.getAnimations();
         if (anims.length === 0) throw new Error('「読み進める」のアイコンにアニメーションが無い');
         for (const a of anims) { a.pause(); a.currentTime = t; }
@@ -169,7 +181,7 @@ for (const mode of MODES) {
 
             const expected = ['opening-back', 'opening-start', 'menu-toggle'];
             const forward: string[] = [];
-            for (let i = 0; i < expected.length; i++) {
+            for (const _ of expected) {
                 await page.keyboard.press('Tab');
                 forward.push(await stop());
             }
@@ -227,7 +239,9 @@ for (const mode of MODES) {
                 await expect(startBtn(page)).toBeHidden();
                 for (const sel of ['#opening-start', '#opening-back']) {
                     const hitInside = await page.evaluate((s) => {
-                        const b = document.querySelector<HTMLElement>(s)!.getBoundingClientRect();
+                        const bEl = document.querySelector<HTMLElement>(s);
+                        if (!bEl) throw new Error('s が無い');
+                        const b = bEl.getBoundingClientRect();
                         const hit = document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2);
                         return !!hit?.closest('#opening-affordance');
                     }, sel);
@@ -253,10 +267,10 @@ for (const mode of MODES) {
             test(`E10 スマホ ${vp.width}×${vp.height} で画面に収まりメニューと重ならない（${mode}）`, async ({ page }) => {
                 await page.setViewportSize(vp);
                 await openAtOpening(page, mode);
-                const menu = (await page.locator('#menu-toggle').boundingBox())!;
+                const menu = required(await page.locator('#menu-toggle').boundingBox(), 'page.locator(#menu-toggle) の箱');
                 expect(menu, 'メニューボタンが無い').toBeTruthy();
                 for (const sel of ['#opening-label', '#opening-back', '#opening-start']) {
-                    const b = (await page.locator(sel).boundingBox())!;
+                    const b = required(await page.locator(sel).boundingBox(), 'page.locator(sel) の箱');
                     expect(b, `${sel} の箱が無い`).toBeTruthy();
                     expect(b.x, `${sel} が左にはみ出さない`).toBeGreaterThanOrEqual(0);
                     expect(b.y, `${sel} が上にはみ出さない`).toBeGreaterThanOrEqual(0);
@@ -314,7 +328,7 @@ test('E4 ボタンの名前は「読み進める」「もどる」で、アイ�
 test('E6 「もどる」「読み進める」の押せる範囲は縦横 44px 以上', async ({ page }) => {
     await openAtOpening(page, 'horizontal');
     for (const btn of [startBtn(page), backBtn(page)]) {
-        const b = (await btn.boundingBox())!;
+        const b = required(await btn.boundingBox(), 'btn の箱');
         expect(b.width).toBeGreaterThanOrEqual(44);
         expect(b.height).toBeGreaterThanOrEqual(44);
     }
@@ -324,8 +338,10 @@ test('E6 「もどる」「読み進める」の押せる範囲は縦横 44px �
 test('E5 既定では「読み進める」は明滅し、アイコンは揺れる', async ({ page }) => {
     await openAtOpening(page, 'horizontal');
     const s = await page.evaluate(() => {
-        const btn = document.querySelector('#opening-start')!;
-        const svg = btn.querySelector('svg')!;
+        const btn = document.querySelector('#opening-start');
+        if (!btn) throw new Error('#opening-start が無い');
+        const svg = btn.querySelector('svg');
+        if (!svg) throw new Error('svg が無い');
         return {
             btn: getComputedStyle(btn).animationName, svg: getComputedStyle(svg).animationName,
             btnRunning: btn.getAnimations().length, svgRunning: svg.getAnimations().length,
@@ -344,8 +360,10 @@ test.describe('動きを減らす設定（prefers-reduced-motion: reduce）', ()
         await openAtOpening(page, 'horizontal');
         expect(await page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches), '設定の切り替えが効いている').toBe(true);
         const s = await page.evaluate(() => {
-            const btn = document.querySelector('#opening-start')!;
-            const svg = btn.querySelector('svg')!;
+            const btn = document.querySelector('#opening-start');
+            if (!btn) throw new Error('#opening-start が無い');
+            const svg = btn.querySelector('svg');
+            if (!svg) throw new Error('svg が無い');
             return {
                 btn: getComputedStyle(btn).animationName, svg: getComputedStyle(svg).animationName,
                 btnRunning: btn.getAnimations().length, svgRunning: svg.getAnimations().length,
@@ -377,7 +395,7 @@ test('E11 小さい文字を隠しても、名前・押せる範囲・「読み�
     await expect(startBtn(page)).toHaveId('opening-start');
     await expect(backBtn(page)).toHaveId('opening-back');
     for (const btn of [startBtn(page), backBtn(page)]) {
-        const b = (await btn.boundingBox())!;
+        const b = required(await btn.boundingBox(), 'btn の箱');
         expect(b.width).toBeGreaterThanOrEqual(44);
         expect(b.height).toBeGreaterThanOrEqual(44);
     }

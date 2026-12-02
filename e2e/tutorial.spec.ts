@@ -17,6 +17,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from '@playwright/test';
 import { position, reloadInPage, setupRoutes, setWritingMode, waitReader } from './_records';
+import { required } from '../src/core/required';
 
 const READER_URL = '/lirmena/contents/01-01.html';
 const STEP_COUNT = 5;
@@ -57,18 +58,19 @@ const stepIndex = (page: Page): Promise<number> =>
 const nextBtn = (page: Page) => page.locator('#tutorial-popup .tutorial-next');
 
 // カードの矩形
-const cardBox = async (page: Page) => (await page.locator('#tutorial-popup').boundingBox())!;
+const cardBox = async (page: Page) => required(await page.locator('#tutorial-popup').boundingBox(), 'page.locator(#tutorial-popup) の箱');
 
 // フレームを 3 つ進める（クリックの後始末・リロード直後の初期化が済むのを、時間でなく描画で待つ）
 const settleFrames = (page: Page): Promise<void> =>
     page.evaluate(() => new Promise<void>((res) => {
-        requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => res())));
+        requestAnimationFrame(() => requestAnimationFrame(() => requestAnimationFrame(() => { res(); })));
     }));
 
 // 進行軸の位置が 10 フレーム続けて変わらなくなるまで待って返す（_records の position と同じ式）
 async function settle(page: Page): Promise<number> {
     return page.evaluate(() => new Promise<number>((resolve) => {
-        const c = document.querySelector<HTMLElement>('#main-container')!;
+        const c = document.querySelector<HTMLElement>('#main-container');
+        if (!c) throw new Error('#main-container が無い');
         const v = document.documentElement.getAttribute('data-writing-mode') === 'vertical';
         const read = (): number => (v ? Math.abs(c.scrollLeft) : c.scrollTop);
         let last = read();
@@ -162,9 +164,8 @@ test.describe('初回の自動表示', () => {
 
     test('開いている間、裏のメニューボタンは押せない', async ({ page }) => {
         await openFirstVisit(page);
-        const box = await page.locator('#menu-toggle').boundingBox();
-        expect(box).not.toBeNull();
-        await page.mouse.click(box!.x + box!.width / 2, box!.y + box!.height / 2);
+        const box = required(await page.locator('#menu-toggle').boundingBox(), '#menu-toggle の箱');
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
         await expect(page.locator('#menu-panel')).toBeHidden();
         // カードの外を押したので、いまのクリックでカードは閉じる（背景の振る舞い）。裏へは抜けていない
         await expect(page.locator('html')).not.toHaveClass(/\bis-immersive\b/);
@@ -263,7 +264,7 @@ test.describe('メニューからの再表示', () => {
         await openFromMenu(page);
         await page.keyboard.press('Escape');
         await expect(page.locator('#tutorial-popup')).toBeHidden();
-        const vp = page.viewportSize()!;
+        const vp = required(page.viewportSize(), 'ビューポートの大きさ');
         await page.mouse.click(vp.width * 0.3, vp.height * 0.5);
         await expect(page.locator('html')).toHaveClass(/\bis-immersive\b/);
     });
@@ -273,7 +274,7 @@ test.describe('カードの収まり', () => {
     // 左右の空き 24px 以上・ビューポートの内側（小数の丸めに 0.5px の余裕）
     const expectFits = async (page: Page, equalSides: boolean): Promise<void> => {
         const b = await cardBox(page);
-        const vp = page.viewportSize()!;
+        const vp = required(page.viewportSize(), 'ビューポートの大きさ');
         const left = b.x;
         const right = vp.width - (b.x + b.width);
         expect(left, '左の空き').toBeGreaterThanOrEqual(23.5);

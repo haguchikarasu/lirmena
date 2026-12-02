@@ -283,7 +283,8 @@ test.describe('A. オートセーブと「続きから読む」', () => {
             await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 100);
             const { range } = await position(page);
             await page.evaluate((f) => {
-                const c = document.querySelector<HTMLElement>('#main-container')!;
+                const c = document.querySelector<HTMLElement>('#main-container');
+                if (!c) throw new Error('#main-container が無い');
                 if (document.documentElement.getAttribute('data-writing-mode') === 'vertical') c.scrollLeft = -f;
                 else c.scrollTop = f;
             }, range * 0.7);

@@ -10,6 +10,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './_fixtures';
 import { scrollToRatio, setupRoutes, setWritingMode, waitReader } from './_records';
+import { required } from '../src/core/required';
 
 const PREFS = ['reduce', 'no-preference'] as const;
 type Pref = (typeof PREFS)[number];
@@ -80,13 +81,19 @@ for (const pref of PREFS) {
             // 開幕（先頭の黒い余白）を外れた本文の途中から回す
             await scrollToRatio(page, 0.3);
             await page.waitForTimeout(300);
-            const box = (await page.locator('#main-container').boundingBox())!;
+            const box = required(await page.locator('#main-container').boundingBox(), 'page.locator(#main-container) の箱');
             await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-            const at = () => page.evaluate(() => Math.abs(document.getElementById('main-container')!.scrollLeft));
+            const at = () => page.evaluate(() => {
+                const c = document.getElementById('main-container');
+                if (!c) throw new Error('#main-container が無い');
+                return Math.abs(c.scrollLeft);
+            });
             const start = await at();
             await page.mouse.wheel(0, 200);
             const nextFrame = await page.evaluate(() => new Promise<number>((res) => {
-                requestAnimationFrame(() => res(Math.abs(document.getElementById('main-container')!.scrollLeft)));
+                const c = document.getElementById('main-container');
+                if (!c) throw new Error('#main-container が無い');
+                requestAnimationFrame(() => { res(Math.abs(c.scrollLeft)); });
             }));
             await page.waitForTimeout(1000);
             const settled = await at();

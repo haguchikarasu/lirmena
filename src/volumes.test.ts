@@ -21,6 +21,8 @@
 import { describe, expect, it } from 'vitest';
 import { buildStageTable, canWriteAutoSave, computeStoryStage, embedStageTable, MAX_STORY_STAGE, resolveResumePoint } from './volumes';
 import type { StoryData } from './types';
+import { required } from './core/required';
+import { runInNewContext } from 'node:vm';
 
 // 本番相当の 4vol 構成（全 sec published=true にして最大読破位置の計算をシンプルにする）
 // vol1: ep1[1,2], ep2[1], ep3[1], ep4[1,2]  ← 末尾 "04-02"
@@ -273,14 +275,14 @@ describe('computeStoryStage — 純関数の非破壊性', () => {
     it('呼び出し後に story 配列の順序と内容が変わらない（[...story].sort の非破壊性）', () => {
         const shuffled: StoryData = [STORY[3], STORY[0], STORY[2], STORY[1]];
         const beforeVolumes = shuffled.map(v => v.volume);
-        const beforeSnapshot = JSON.parse(JSON.stringify(shuffled));
+        const beforeSnapshot = structuredClone(shuffled);
         computeStoryStage([VOL1_LAST], shuffled);
         expect(shuffled.map(v => v.volume)).toEqual(beforeVolumes);
         expect(shuffled).toEqual(beforeSnapshot);
     });
 
     it('vol.episodes / ep.sections も破壊されない', () => {
-        const snapshot = JSON.parse(JSON.stringify(STORY));
+        const snapshot = structuredClone(STORY);
         computeStoryStage([VOL1_LAST, VOL2_LAST, VOL3_LAST, VOL4_LAST], STORY);
         expect(STORY).toEqual(snapshot);
     });
@@ -412,7 +414,7 @@ describe('記録の不変条件（全組み合わせ）', () => {
         each((read, auto) => {
             const p = resolveResumePoint(read, auto, RESUME_STORY);
             expect(p).not.toBeNull();
-            expect(PUBLISHED_KEYS).toContain(keyOf(p!));
+            expect(PUBLISHED_KEYS).toContain(keyOf(required(p, '再開地点')));
         });
     });
 
@@ -435,10 +437,10 @@ describe('記録の不変条件（全組み合わせ）', () => {
 
     it('読破で後退しない：読破を足しても地点は前へ戻らない', () => {
         each((read, auto) => {
-            const before = PUBLISHED_KEYS.indexOf(keyOf(resolveResumePoint(read, auto, RESUME_STORY)!));
+            const before = PUBLISHED_KEYS.indexOf(keyOf(required(resolveResumePoint(read, auto, RESUME_STORY), '再開地点')));
             for (const k of PUBLISHED_KEYS) {
                 if (read.includes(k)) continue;
-                const after = PUBLISHED_KEYS.indexOf(keyOf(resolveResumePoint([...read, k], auto, RESUME_STORY)!));
+                const after = PUBLISHED_KEYS.indexOf(keyOf(required(resolveResumePoint([...read, k], auto, RESUME_STORY), '読破を足した後の再開地点')));
                 expect(after).toBeGreaterThanOrEqual(before);
             }
         });
@@ -487,7 +489,7 @@ describe('buildStageTable / embedStageTable', () => {
     });
 
     it('印は未変換のままでも空の表として正しい JavaScript（変換を通らない配信でも動く）', () => {
-        const table = new Function('return {/*stage-table*/};')();
+        const table: unknown = runInNewContext('({/*stage-table*/})');
         expect(table).toEqual({});
     });
 });

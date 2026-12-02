@@ -14,6 +14,7 @@
  */
 
 import { test, expect } from './_fixtures';
+import { required } from '../src/core/required';
 
 test.describe('タッチで背景を押して閉じる（スマホ幅）', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true });
@@ -21,17 +22,16 @@ test.describe('タッチで背景を押して閉じる（スマホ幅）', () =>
     test('共有シートの背景タップは、下にある「設定」ボタンを押さない', async ({ page }) => {
         await page.goto('/lirmena/');
         const settingsBtn = page.locator('#idx-btn-settings');
-        const box = await settingsBtn.boundingBox();
-        expect(box).not.toBeNull();
-        const x = box!.x + box!.width / 2;
-        const y = box!.y + box!.height / 2;
+        const box = required(await settingsBtn.boundingBox(), '設定ボタンの箱');
+        const x = box.x + box.width / 2;
+        const y = box.y + box.height / 2;
 
         await page.locator('#idx-btn-share').tap();
         const share = page.locator('#share-popup');
         await expect(share).toBeVisible();
         // タップする点が共有シートの器の外（＝背景）であること。器に重なっていたら検査にならない
-        const sheetBox = await share.boundingBox();
-        expect(y).toBeLessThan(sheetBox!.y);
+        const sheetBox = required(await share.boundingBox(), '共有シートの箱');
+        expect(y).toBeLessThan(sheetBox.y);
 
         await page.touchscreen.tap(x, y);
         await expect(share).toBeHidden();
@@ -42,7 +42,7 @@ test.describe('タッチで背景を押して閉じる（スマホ幅）', () =>
 
     test('確認の背景タップは確認だけを閉じ、下の設定シートは開いたまま', async ({ page }) => {
         await page.goto('/lirmena/');
-        await page.evaluate(() => localStorage.setItem('lirmena.fontSize', 'large'));
+        await page.evaluate(() => { localStorage.setItem('lirmena.fontSize', 'large'); });
         await page.locator('#idx-btn-settings').tap();
         const settings = page.locator('#settings-popup');
         await expect(settings).toBeVisible();
@@ -51,8 +51,8 @@ test.describe('タッチで背景を押して閉じる（スマホ幅）', () =>
         await expect(confirm).toBeVisible();
 
         // 確認の器より上の背景をタップする
-        const box = await confirm.boundingBox();
-        expect(box!.y).toBeGreaterThan(40);
+        const box = required(await confirm.boundingBox(), '確認の箱');
+        expect(box.y).toBeGreaterThan(40);
         await page.touchscreen.tap(195, 20);
         await expect(confirm).toBeHidden();
         await page.waitForTimeout(300);

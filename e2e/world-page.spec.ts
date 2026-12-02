@@ -13,12 +13,13 @@
 
 import { readFileSync } from 'node:fs';
 import { test, expect } from './_fixtures';
+import { required } from '../src/core/required';
 
 type Entry = { volume: number; characters: { name: string }[] };
 const CHARACTERS = JSON.parse(
     readFileSync(new URL('../public/characters.json', import.meta.url), 'utf-8'),
 ) as Entry[];
-const VOL1 = CHARACTERS.find(c => c.volume === 1)!.characters;
+const VOL1 = required(CHARACTERS.find(c => c.volume === 1), 'characters.json の第 1 巻').characters;
 
 const PAGES = ['characters', 'map', 'glossary'] as const;
 

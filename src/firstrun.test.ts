@@ -15,7 +15,8 @@ import { init } from './firstrun';
 import * as settings from './settings';
 import { installDialogStub } from './test-support/dialog-stub';
 
-const SETTINGS_NOOP = { onClearBookmarks: () => {}, onClearReached: () => {}, onClearRead: () => {}, onWritingModeChange: () => {}, onReadingAnchorChange: () => {} };
+const noop = (): void => { /* このテストでは何もしない */ };
+const SETTINGS_NOOP = { onClearBookmarks: noop, onClearReached: noop, onClearRead: noop, onWritingModeChange: noop, onReadingAnchorChange: noop };
 const DISPLAY_KEYS = ['lirmena.writingMode', 'lirmena.lineGap', 'lirmena.fontFamily', 'lirmena.fontSize', 'lirmena.fontWeight'];
 
 // マイクロタスクを 1 周させる（onDone は queueMicrotask 経由で呼ばれる）。
@@ -27,7 +28,7 @@ const skip = () => document.querySelector<HTMLButtonElement>('.firstrun-skip');
 // ブラウザが Esc・「戻る」で閉じたときに起きること（<dialog> が閉じて close イベントが出る）
 const closeByBrowser = () => popup()?.close();
 
-let _restoreDialog: () => void = () => {};
+let _restoreDialog: () => void = () => { /* このテストでは何もしない */ };
 
 beforeEach(() => {
     localStorage.clear();
@@ -202,7 +203,7 @@ describe('閉じ口ごとの後始末と onDone の契約', () => {
 // 仕様：器には読み上げ用の名前が付く（aria-labelledby の参照先はこのモジュールが作る）。
 describe('組み立て', () => {
     it('見出し #firstrun-title を作り、1 枚目のカードに autofocus を付ける', () => {
-        init({ onDone: () => {} });
+        init({ onDone: () => { /* このテストでは何もしない */ } });
         expect(document.getElementById('firstrun-title')?.textContent).toBe('読み方を選んでください');
         expect(choices().map((b) => b.autofocus)).toEqual([true, false]);
     });

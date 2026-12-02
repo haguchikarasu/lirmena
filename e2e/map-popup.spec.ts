@@ -84,9 +84,13 @@ test('本文ページ：右下メニューのエシュカ地図が開き、＋�
 test('資料ページ：ページの根は color-scheme: dark、地図の枠（明るい紙）は light', async ({ page }) => {
     await page.goto('/lirmena/map.html');
     await expectMapReady(page);
-    const scheme = await page.evaluate(() => ({
-        root: getComputedStyle(document.documentElement).colorScheme,
-        map: getComputedStyle(document.getElementById('map-popup')!).colorScheme,
-    }));
+    const scheme = await page.evaluate(() => {
+        const mapPopup = document.getElementById('map-popup');
+        if (!mapPopup) throw new Error('#map-popup が無い');
+        return {
+            root: getComputedStyle(document.documentElement).colorScheme,
+            map: getComputedStyle(mapPopup).colorScheme,
+        };
+    });
     expect(scheme).toEqual({ root: 'dark', map: 'light' });
 });

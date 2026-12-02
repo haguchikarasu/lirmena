@@ -12,6 +12,7 @@
 
 import type { Page } from '@playwright/test';
 import { test, expect } from './_fixtures';
+import { required } from '../src/core/required';
 
 // test.use({ forcedColors }) は文脈に届かない（Playwright の検査用の選択肢に無い）ので、文脈の選択肢として渡す
 test.use({ contextOptions: { forcedColors: 'active' } });
@@ -114,8 +115,9 @@ test('目次の話のチップ：既読の印の点が、チップの地と違�
     const dotColor = rgba(paint.dotBg)[3] >= 0.5 ? paint.dotBg
         : (bw !== '0px' && bs !== 'none' ? bc : null);
     expect(dotColor, '点が塗られていない').not.toBeNull();
+    const painted = required(dotColor, '点を塗っている色');
     // チップの地とは不透明度を除いた色で比べる（強制カラーではチップの地も点も同じシステム色になりうる）
-    expect(rgba(dotColor!).slice(0, 3)).not.toEqual(rgba(paint.chipBg).slice(0, 3));
+    expect(rgba(painted).slice(0, 3)).not.toEqual(rgba(paint.chipBg).slice(0, 3));
 });
 
 // 外へ出る・別タブで開く印は、形を mask、色を背景色で付けている（toc-page.css・_map.css）。強制カラーでは作者の背景色が

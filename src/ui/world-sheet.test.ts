@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { installDialogStub } from '../test-support/dialog-stub';
+import { required } from '../core/required';
 
 vi.mock('../characters', () => ({ render: vi.fn(), viewToHash: vi.fn() }));
 vi.mock('../map', () => ({ mount: vi.fn() }));
@@ -39,9 +40,9 @@ async function load(): Promise<Mods> {
 }
 
 const dlg = () => document.getElementById('world-sheet') as HTMLDialogElement;
-const tabBtn = (t: string) => document.querySelector<HTMLButtonElement>(`.sheet-tab[data-tab="${t}"]`)!;
-const panelOf = (t: string) => document.getElementById(`${t}-overlay`)!;
-const pageHref = () => document.getElementById('world-sheet-page')!.getAttribute('href');
+const tabBtn = (t: string) => required(document.querySelector<HTMLButtonElement>(`.sheet-tab[data-tab="${t}"]`), `.sheet-tab[data-tab="${t}"]`);
+const panelOf = (t: string) => required(document.getElementById(`${t}-overlay`), `${t}-overlay`);
+const pageHref = () => required(document.getElementById('world-sheet-page'), 'world-sheet-page').getAttribute('href');
 const source = (data: unknown = [{ id: 'x' }]) => ({ characters: () => data as never, stage: () => 'stage-2' as never });
 const pressEscape = () => {
     const e = new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true });
@@ -202,7 +203,7 @@ describe('タブの矢印キー（roving tabindex・選択は Enter / Space）',
         ws.open('characters');
         tabBtn('characters').focus();
         expect(press(tabBtn('characters'), 'ArrowDown').defaultPrevented).toBe(false);
-        const nav = document.querySelector<HTMLElement>('.sheet-tabs')!;
+        const nav = required(document.querySelector<HTMLElement>('.sheet-tabs'), '.sheet-tabs');
         expect(press(nav, 'ArrowRight').defaultPrevented).toBe(false);
         expect(document.activeElement).toBe(tabBtn('characters'));
     });
@@ -344,7 +345,7 @@ describe('opener と断片の無いページ', () => {
         ws.open('map', opener);
         expect(document.activeElement).toBe(panelOf('map'));
 
-        document.querySelector<HTMLElement>('[data-sheet-close]')!.click();
+        required(document.querySelector<HTMLElement>('[data-sheet-close]'), '[data-sheet-close]').click();
         expect(ws.isOpen()).toBe(false);
         expect(document.activeElement).toBe(opener);
     });
@@ -352,8 +353,8 @@ describe('opener と断片の無いページ', () => {
     it('断片が無いページでは init・open が何もしない（例外を出さない）。isOpen は偽', async () => {
         document.body.innerHTML = '';
         const { ws, characters, map, glossary } = await load();
-        expect(() => ws.init(source())).not.toThrow();
-        expect(() => ws.open('characters')).not.toThrow();
+        expect(() => { ws.init(source()); }).not.toThrow();
+        expect(() => { ws.open('characters'); }).not.toThrow();
         expect(ws.isOpen()).toBe(false);
         expect(characters.render).not.toHaveBeenCalled();
         expect(map.mount).not.toHaveBeenCalled();
