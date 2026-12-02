@@ -22,6 +22,11 @@
  *   - CSS：user-select の宣言の直前に、同じ値の -webkit-user-select がある（Safari は接頭辞つきしか読まない）
  *   - CSS：用語集（_glossary.css）の :focus-visible の規則で輪郭線を消さない。タイトルページのボタンのホバーは
  *     無効なボタンに当たらない（:hover:not(:disabled)）
+ *   - 開始タグと終了タグが入れ子の順に対応している（閉じ忘れ・閉じ違い・余分な閉じタグ）。空要素（img・input など）以外の
+ *     `<div />` も閉じていないものとして拾う（HTML は / を無視する。<svg> の中だけは自己終了を認める）。
+ *     閉じタグの崩れは 2 回、型検査も e2e も素通りして Codex のレビューでだけ見つかった（2026-12-01 の監査 escapes-1）
+ *   - CSS（Android の実機でだけ出た不具合の不変条件）：html の overflow を hidden にしない・body の overflow は clip・
+ *     body の高さは 100dvh・--story-height 系は svh（design/architecture.md の該当節。下の describe の冒頭）
  * 見ないもの：lirmena-draft/ のミラー（git 管理外で CI から参照できない）、pages() が生成する contents/（雛形から作る）
  */
 
@@ -74,6 +79,47 @@ const openTags = (html: string): string[] => stripNonMarkup(html).match(/<[a-zA-
 
 /** 開始タグの id（無ければ undefined） */
 const idOf = (tag: string): string | undefined => /\sid="([^"]*)"/.exec(tag)?.[1];
+
+/** 中身を持たない要素（終了タグを書かない）。HTML の仕様の void elements */
+const VOID_ELEMENTS = new Set(['area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input', 'link', 'meta', 'source', 'track', 'wbr']);
+
+/**
+ * 開始タグと終了タグの対応の崩れを「行番号: 内容」で返す（無ければ空）。
+ * 省略できる終了タグ（</p>・</li> など）も、このサイトでは必ず書く前提で、省略は崩れとして拾う。
+ * 属性の値の中の > で切れないよう、引用符の中は読み飛ばす。<svg> の中だけは `<path />` のような自己終了を認める。
+ */
+function tagBalanceErrors(html: string): string[] {
+    // 行番号を保つため、取り除く部分は改行だけを残して空白にする
+    const blank = (s: string): string => s.replace(/[^\n]/g, ' ');
+    const src = html
+        .replace(/<!--[\s\S]*?-->/g, blank)
+        .replace(/(<script\b[^>]*>)([\s\S]*?)(<\/script>)/g, (_m, a: string, b: string, c: string) => a + blank(b) + c)
+        .replace(/(<style\b[^>]*>)([\s\S]*?)(<\/style>)/g, (_m, a: string, b: string, c: string) => a + blank(b) + c);
+    const lineAt = (i: number): number => src.slice(0, i).split('\n').length;
+    const stack: { name: string; line: number }[] = [];
+    const errors: string[] = [];
+    for (const m of src.matchAll(/<(\/?)([a-zA-Z][\w-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/g)) {
+        const [, close, rawName, rest] = m;
+        const name = rawName.toLowerCase();
+        const line = lineAt(m.index);
+        if (close) {
+            const top = stack.pop();
+            if (!top) errors.push(`${line}: </${name}> に対応する開始タグが無い`);
+            else if (top.name !== name) errors.push(`${line}: </${name}> の前に <${top.name}>（${top.line} 行）が閉じていない`);
+            if (top && top.name !== name) break;   // 1 つ崩れると後ろが全部ずれるので、最初の崩れだけを出す
+            continue;
+        }
+        if (VOID_ELEMENTS.has(name)) continue;
+        if (/\/\s*$/.test(rest)) {
+            if (stack.some(t => t.name === 'svg')) continue;
+            errors.push(`${line}: <${name} /> は閉じていない（HTML は / を無視する）`);
+            break;
+        }
+        stack.push({ name, line });
+    }
+    if (!errors.length) for (const t of stack) errors.push(`${t.line}: <${t.name}> が閉じていない`);
+    return errors;
+}
 
 /** role を上書きしていない <nav>（＝ナビゲーションとして読み上げられるもの）の開始タグ */
 const navTags = (html: string): string[] => openTags(html).filter(tag => /^<nav[\s>]/.test(tag) && !/\srole\s*=/.test(tag));
@@ -133,6 +179,21 @@ describe('HTML の書き方の契約（全シェル・全断片）', () => {
 
     it.each(files)('%s に正の tabindex が無い', (file) => {
         expect(tagsWhere(read(file), tag => /\stabindex="[1-9]\d*"/.test(tag))).toEqual([]);
+    });
+
+    it('検出器が、閉じ忘れ・閉じ違い・余分な閉じタグ・非空要素の自己終了を拾い、空要素・svg の中・属性の中の > は拾わない', () => {
+        expect(tagBalanceErrors('<section><p>a</p></section>')).toEqual([]);
+        expect(tagBalanceErrors('<div><img src="a" alt=""><input type="checkbox" /><br></div>')).toEqual([]);
+        expect(tagBalanceErrors('<button aria-label="a > b"><svg viewBox="0 0 1 1"><path d="M0 0" /></svg></button>')).toEqual([]);
+        expect(tagBalanceErrors('<!-- <div> --><script>const s = "<div>";</script><style>a>b{}</style>')).toEqual([]);
+        expect(tagBalanceErrors('<section>\n<div>\n</section>')).toEqual(['3: </section> の前に <div>（2 行）が閉じていない']);
+        expect(tagBalanceErrors('<div></div>\n</div>')).toEqual(['2: </div> に対応する開始タグが無い']);
+        expect(tagBalanceErrors('<main>\n<p>a')).toEqual(['1: <main> が閉じていない', '2: <p> が閉じていない']);
+        expect(tagBalanceErrors('<div id="a" />')).toEqual(['1: <div /> は閉じていない（HTML は / を無視する）']);
+    });
+
+    it.each(files)('%s の開始タグと終了タグが対応している', (file) => {
+        expect(tagBalanceErrors(read(file))).toEqual([]);
     });
 
     it.each(files)('%s の <nav> には名前がある', (file) => {
@@ -581,5 +642,71 @@ describe('CSS の値の写し：進捗バーの色は目次のアクセントと
         expect(tocS).toBe('91%');
         expect(/--stage-accent-s:\s*([\d.]+%)/.exec(base)?.[1]).toBe(tocS);
         expect(base).toContain('--progress-fill-color: hsl(var(--stage-hue) var(--stage-accent-s) var(--stage-accent-l));');
+    });
+});
+
+describe('CSS の不変条件：Android の実機でだけ出た不具合（ビューポートの単位と overflow）', () => {
+    // 正典：design/architecture.md「ビューポート高さの単位は vh 単独で使わない」の (1)(2)(6)(7)。
+    // PC と自動テストのブラウザでは vh・svh・dvh が同じ値になり、overflow による root scroller の昇格も起きないので、
+    // 崩しても e2e は通る。実機で 3 回、公開してから見つかった（2026-12-01 の監査 escapes-2）。ここでは書き方だけを見る
+
+    /** 要素そのものが html・:root・body の規則か（子孫・疑似要素〈::before など〉を指すセレクタは除く）。返すのは 'html' か 'body' */
+    const rootSubject = (sel: string): 'html' | 'body' | undefined => {
+        if (sel.includes('::')) return undefined;
+        const m = /^(html|:root|body)((?:[.[:#][^\s>+~]*)?)$/.exec(sel);
+        if (!m) return undefined;
+        return m[1] === 'body' ? 'body' : 'html';
+    };
+    const all = cssFiles().flatMap(file => rulesWithMedia(read(file)).map(r => ({ file, ...r })));
+    const overflowValues = (body: string): string[] =>
+        ['overflow', 'overflow-y', 'overflow-x', 'overflow-block', 'overflow-inline'].flatMap(p => declValues(body, p));
+
+    it('検出器：html・:root・body そのものの規則だけを拾い、子孫を指す規則は拾わない', () => {
+        expect(['html', ':root', 'html[data-device="sp"]', 'body', 'body.wp-root', 'html, body'.split(', ')[1]].map(rootSubject))
+            .toEqual(['html', 'html', 'html', 'body', 'body', 'body']);
+        expect(['html.is-immersive #main-container', 'body > main', '.sheet-body', 'html *', 'body.wp-root::before'].map(rootSubject))
+            .toEqual([undefined, undefined, undefined, undefined, undefined]);
+    });
+
+    // (6)：ビューポートの overflow-y が hidden だと、Chrome は「引っぱって更新」を止める（2026-10-04 に実際に止まった）
+    it('html・:root の overflow を hidden にしない（全 CSS）', () => {
+        const bad = all.filter(r => r.selectors.some(s => rootSubject(s) === 'html') && overflowValues(r.body).some(v => /\bhidden\b/.test(v)));
+        expect(bad.map(r => `${r.file}: ${r.selectors.join(', ')}`)).toEqual([]);
+    });
+
+    // (6)(7)：body の hidden・fixed もビューポートへ伝わり、同じく「引っぱって更新」を止める
+    it('body の overflow を hidden にせず、position: fixed にしない（全 CSS）', () => {
+        const bad = all.filter(r => r.selectors.some(s => rootSubject(s) === 'body')
+            && (overflowValues(r.body).some(v => /\bhidden\b/.test(v)) || declValues(r.body, 'position').includes('fixed')));
+        expect(bad.map(r => `${r.file}: ${r.selectors.join(', ')}`)).toEqual([]);
+    });
+
+    // (6)：本文の内側のスクロールで Android の Chrome がアドレスバーを隠し、背景が滑って本文が跳ぶのを、
+    // 「祖先がはみ出しを切り取っている」で止めている。html は visible 以外（auto）、body は clip
+    it('_base.css：html は overflow: auto、body は overflow: clip（どの @media の中でもない）', () => {
+        const base = rulesWithMedia(read('src/styles/_base.css')).filter(r => r.media.length === 0);
+        const of = (sel: string): string[] => base.filter(r => r.selectors.includes(sel)).flatMap(r => declValues(r.body, 'overflow'));
+        expect(of('html')).toEqual(['auto']);
+        expect(of('body')).toEqual(['clip']);
+    });
+
+    // (2)：中央寄せの親（body）だけが dvh で可視領域に合わせる。100%（ICB）だとバーの裏へ下端が回る
+    it('_base.css：本文ページの body の高さは 100dvh', () => {
+        const base = rulesWithMedia(read('src/styles/_base.css')).filter(r => r.media.length === 0 && r.selectors.length === 1 && r.selectors[0] === 'body');
+        expect(base.flatMap(r => declValues(r.body, 'height'))).toEqual(['100dvh']);
+    });
+
+    // (1)(5)：読書エリアの高さは svh で固定する（dvh だとバーの出入りで縦書きが組み直され、読書位置が飛ぶ）
+    it('--story-height・--story-height-full は、どこで宣言しても svh の値だけ', () => {
+        const decls = all.flatMap(r => ['--story-height', '--story-height-full']
+            .flatMap(p => declValues(r.body, p).map(v => `${r.file}: ${r.selectors.join(', ')} ${p}: ${v}`)));
+        expect(decls.length).toBeGreaterThanOrEqual(3);   // :root の 2 つと、スマホの上書き
+        expect(decls.filter(d => !/: \d+(\.\d+)?svh$/.test(d))).toEqual([]);
+    });
+
+    // (1)：vh はモバイルでは常に可視領域より大きい。svh・dvh・lvh のどれかを選んで書く
+    it('単位 vh を単独で使わない（全 CSS。コメントは除く）', () => {
+        const bad = cssFiles().flatMap(file => [...read(file).replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/[\d.]vh\b/g)].map(() => file));
+        expect(bad).toEqual([]);
     });
 });
