@@ -65,13 +65,28 @@ test.describe('目次 → 用語集ページ', () => {
     });
 });
 
-// 項目の上端が固定バー（検索と五十音）のすぐ下にある＝バーに隠れず、画面の上の方に来ている
+// 項目の上端が固定バー（検索と五十音）のすぐ下にある＝バーに隠れず、画面の上の方に来ている。
+// 落ちたときは、原因を調べられるように測った値をエラー文に残す（直リンクの着地は全件の重い回でまれに落ちたが、
+// 手元では再現しなかった。計画 plans/2026-12-02-check-gates-hardening.md の 2-9 の 3）
 async function expectLandedBelowStickyBar(page: import('@playwright/test').Page, selector: string): Promise<void> {
-    await expect.poll(async () => page.evaluate((sel) => {
+    const measure = () => page.evaluate((sel) => {
         const bar = document.getElementById('gl-sticky')!.getBoundingClientRect();
-        const top = document.querySelector(sel)!.getBoundingClientRect().top;
-        return top >= bar.bottom - 1 && top < bar.bottom + 40;
-    }, selector)).toBe(true);
+        const el = document.querySelector(sel);
+        const top = el ? el.getBoundingClientRect().top : NaN;
+        return {
+            ok: top >= bar.bottom - 1 && top < bar.bottom + 40,
+            detail: `項目の上端 ${Math.round(top)}・バーの下端 ${Math.round(bar.bottom)}・scrollY ${Math.round(scrollY)}・` +
+                `--gl-sticky-h ${getComputedStyle(document.documentElement).getPropertyValue('--gl-sticky-h')}・` +
+                `バーの position ${getComputedStyle(document.getElementById('gl-sticky')!).position}・hash ${location.hash}・` +
+                `画面 ${innerWidth}×${innerHeight}・readyState ${document.readyState}`,
+        };
+    }, selector);
+    try {
+        await expect.poll(async () => (await measure()).ok).toBe(true);
+    } catch (e) {
+        throw new Error(`着地していない：${(await measure()).detail}
+${e instanceof Error ? e.message : e}`);
+    }
 }
 
 // キーボードのフォーカスは輪郭線で示す（_glossary.css。ホバーの色の変化とは別の見た目）。
