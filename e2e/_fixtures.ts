@@ -33,12 +33,23 @@ type GuardOptions = {
     allowConsoleErrors: RegExp | undefined;
 };
 
+/**
+ * ブラウザ自身が出す、サイトの不具合ではない知らせ（全検査で数えない）。
+ * WebKit：ページを移る最中（再読み込み・戻る）に打ち切られた取得を、同じオリジンでも「access control checks」で失敗したと
+ *   pageerror で知らせる（2026-12-03 の全件で resume A14 が 1 回。サイトは title.ts で失敗を捕まえている）。
+ *   このサイトは別のオリジンへ fetch しないので、同じオリジン（テストの配信先 127.0.0.1）の物に限って数えない
+ */
+const BROWSER_NOISE: Partial<Record<string, RegExp>> = {
+    webkit: /^pageerror: .*\/\/?127\.0\.0\.1:\d+\/\S* due to access control checks\.?$/,
+};
+
 /** 先付けの無い土台（firstrun.spec.ts 用）。コンソールのエラーの見張りだけが掛かる */
 export const plainTest = base.extend<GuardOptions & { consoleGuard: void }>({
     allowConsoleErrors: [undefined, { option: true }],
-    consoleGuard: [async ({ context, allowConsoleErrors }, use) => {
+    consoleGuard: [async ({ context, allowConsoleErrors, browserName }, use) => {
         const found: string[] = [];
-        const allowed = (text: string): boolean => allowConsoleErrors?.test(text) ?? false;
+        const noise = BROWSER_NOISE[browserName];
+        const allowed = (text: string): boolean => (allowConsoleErrors?.test(text) ?? false) || (noise?.test(text) ?? false);
         context.on('console', (msg) => {
             if (msg.type() !== 'error') return;
             // 読み込みの失敗は、文に URL が入らず場所（location）にだけ入るので、両方をつないだ文で照らす
