@@ -208,6 +208,14 @@ describe("renderer 二重引用符の書字方向別表示（“ ” ⇔ 〝 〟
     expect(visibleText(p, "vertical")).toBe("〝強〟");
   });
 
+  it("傍点は見た目の 1 文字ずつ付く（異体字セレクタ付きの字・結合文字を割らない）", () => {
+    // 葛＋異体字セレクタ U+E0100、か＋結合の濁点 U+3099。コードポイントで分けると 4 字に割れて黒丸が 4 つ付く
+    const p = onlyParaOf("《《葛\u{E0100}が》》");
+    const rubies = [...p.querySelectorAll("em.bouten > ruby")];
+    expect(rubies.map((r) => r.firstChild?.textContent)).toEqual(["葛\u{E0100}", "が"]);
+    expect(rubies.map((r) => r.lastElementChild?.textContent)).toEqual(["•", "•"]);
+  });
+
   it("縦中横の中は変換しない", () => {
     const tcy = required(onlyParaOf("^“1”^日").querySelector(".tcy"), ".tcy");
     expect(tcy.textContent).toBe("“1”");

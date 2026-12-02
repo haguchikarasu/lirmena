@@ -17,7 +17,7 @@
  *   - TextNode[] を <p> 要素に分割して変換する：
  *       { type: "text"     }  → テキストノード（空白・連続スペースを保持）
  *       { type: "ruby"     }  → <ruby>base<rt>rt</rt></ruby>
- *       { type: "emphasis" }  → <em class="bouten"> 内に1文字ずつ <ruby>字<rt>•</rt></ruby>（• = U+2022）
+ *       { type: "emphasis" }  → <em class="bouten"> 内に見た目の1文字（書記素）ずつ <ruby>字<rt>•</rt></ruby>（• = U+2022）
  *                               （字の右に小さい黒丸。text-emphasis は列幅を広げ・サイズ制御不可のため不使用）
  *       { type: "tcy"      }  → <span class="tcy">value</span>（text-combine-upright）
  *       { type: "br"       }  → <p> の境界（\n 1つ → </p><p>）
@@ -48,6 +48,18 @@ const NO_INDENT_HEADS = new Set(['　', '「', '『', '（', '〈', '《', '【'
 const DQ_VERTICAL: ReadonlyMap<string, string> = new Map([['“', '〝'], ['”', '〟']]);
 // 引用符で分割し、引用符自身も結果に残す（キャプチャ付き）。g を付けない＝test() が状態を持たない
 const DQ_SPLIT = new RegExp(`([${[...DQ_VERTICAL.keys()].join('')}])`);
+
+// 見た目の 1 文字（書記素）の区切り。傍点の字の単位と、字下げを決める先頭の字に使う。
+// コードポイント（[...s]）で分けると、異体字セレクタ付きの字（葛󠄀 など）や結合文字（か＋゛）が 2 つに割れ、
+// 傍点ではセレクタ・結合文字にも黒丸が付いて字形が崩れる
+const GRAPHEMES = new Intl.Segmenter('ja', { granularity: 'grapheme' });
+
+// 文字列の先頭の 1 文字（書記素）。空文字なら undefined
+// _firstChar(s: string): string | undefined
+function _firstChar(s: string): string | undefined {
+    for (const { segment } of GRAPHEMES.segment(s)) return segment;
+    return undefined;
+}
 
 // 本文の入れ物は描くときに取り出す（このモジュールはエディタのプレビューと単体テストも読み込み、そこには
 // #main-container が無い。読み込んだ時点で探すと、無い所で例外になる）
@@ -125,7 +137,7 @@ export function buildNodes(nodes: TextNode[]): Node[] {
     // ループ末尾の push もここを通すこと（通さないと各シーンの最終段落が判定を素通りする。
     // parser がタグ直前シーンの末尾改行を剥がすため、最終 <p> は空とは限らない）。
     function seal(el: HTMLParagraphElement): HTMLParagraphElement {
-        if (shouldIndent([...el.textContent ?? ''][0])) el.classList.add('indent');
+        if (shouldIndent(_firstChar(el.textContent ?? ''))) el.classList.add('indent');
         return el;
     }
 
@@ -154,7 +166,7 @@ export function buildNodes(nodes: TextNode[]): Node[] {
                 // rt の • は装飾なので aria-hidden で読み上げから除外し、<em> で強調の意味だけ残す。
                 const em = document.createElement('em');
                 em.className = 'bouten';
-                for (const ch of [...node.value]) {
+                for (const { segment: ch } of GRAPHEMES.segment(node.value)) {
                     const ruby = document.createElement('ruby');
                     const rt = document.createElement('rt');
                     rt.textContent = '•'; // • U+2022 BULLET
