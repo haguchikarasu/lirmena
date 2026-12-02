@@ -43,12 +43,14 @@ export default tseslint.config(
       '@typescript-eslint/restrict-template-expressions': ['error', { allowNumber: true }],
       // オブジェクトの型は type にそろえる（このコードの大半が type。interface は同じ名前を 2 回書くと黙って合体する）
       '@typescript-eslint/consistent-type-definitions': ['error', 'type'],
-      // 段階 3-2b で入れる（いまは型がうそをつく所が残り、要る確認まで「要らない」と出るため外してある）。
-      // 先に noUncheckedIndexedAccess・validateStory の入力の unknown 化・テストの matchMedia を直す（plan 2026-12-02 の決定 22）
-      '@typescript-eslint/no-unnecessary-condition': 'off',
-      // 同じく 3-2b で入れる。story.json を検査する story-integrity は `published === true` で文字列の "true" なども弾いているが、
-      // 入力を StoryData と決めつけた型のままだと、この規則が `=== true` を消す自動修正をかけて検査を緩めてしまう
-      '@typescript-eslint/no-unnecessary-boolean-literal-compare': 'off',
+      // no-unnecessary-condition と no-unnecessary-boolean-literal-compare は既定（error）のまま効かせる（段階 3-2b）。
+      // この 2 つは「型が正しい」ことを前提に要らない確認を弾くので、先に型のうそを直してある：
+      //   - tsconfig.json の noUncheckedIndexedAccess（arr[i] を「無いかもしれない」とする）
+      //   - story-integrity は story.json を unknown で受け、形の検査 (v) を通してから StoryData として扱う
+      //     （published が真偽値であることを (v) が確かめるので、`published === true` は `published` でよい）
+      //   - 単体テストの jsdom に matchMedia の代用（src/test-support/match-media-stub.ts）
+      // 外から来る値（JSON.parse・localStorage・DOM の属性）は unknown か string で受けて確かめる。as で型を付けて読むと、
+      // この規則が「要らない確認」として検査を消させる（3-2a の自動修正が `=== true` を消しかけた。plan 2026-12-02 の決定 22）
     },
   },
   {
