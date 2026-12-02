@@ -56,7 +56,7 @@ export type SettingsPanelHost = {
 let _popup: HTMLDialogElement | null = null;
 let _host: SettingsPanelHost | null = null;
 let _opts: HTMLInputElement[] = [];
-let _presets: Array<{ btn: HTMLButtonElement; id: PresetId }> = [];
+let _presets: { btn: HTMLButtonElement; id: PresetId }[] = [];
 let _anchorRange: HTMLInputElement | null = null;
 
 // 読書点の保存値 ⇔ スライダーの値の換算（どちら向きにも同じ式）。保存値は読み始め端を基準にした位置（大きいほど読み始め側）、

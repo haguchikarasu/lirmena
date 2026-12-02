@@ -107,7 +107,7 @@ async function _load(href: string, art: HTMLElement, fig: HTMLElement): Promise<
         const doc = new DOMParser().parseFromString(await res.text(), 'image/svg+xml');
         const root = doc.documentElement;
         if (doc.querySelector('parsererror') || root.localName !== 'svg') throw new Error('SVG ではない');
-        root.querySelectorAll('script').forEach((s) => s.remove());
+        root.querySelectorAll('script').forEach((s) => { s.remove(); });
         art.replaceChildren(document.importNode(root, true));
     } catch {
         _showError(fig);

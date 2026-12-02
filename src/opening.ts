@@ -76,7 +76,7 @@ export function init(): void {
 
     // 「もどる」：戻る遷移 nav.goPrev() に委譲する（本文モードは前 sec 本文末／あとがきモードは自 vol 巻末 sec 本文末）。
     // モード分岐は nav.goPrev 内で行うため opening 側では常に同じ呼び方でよい。
-    back?.addEventListener('click', () => nav.goPrev());
+    back?.addEventListener('click', () => { nav.goPrev(); });
 
     // 開幕を抜けてからフェードが終わるまで（0.45 秒。visibility: hidden になる前）は、まだ Tab がボタンに止まりうる。
     // 止まったら本文へ移す（すぐ見えなくなる部品にフォーカスを残さない。次の Tab は読書点へ進む）

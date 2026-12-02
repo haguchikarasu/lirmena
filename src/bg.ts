@@ -314,7 +314,7 @@ export function layerOpacities(centers: number[], anchorX: number, windowPx: num
   const half = (windowPx > 0 ? windowPx : 1) / 2; // 境界 ± half でクロスフェード
 
   // 境界 b[k]（layer k と k+1 の間・長さ n-1）。明示境界が無効なら隣接中心の中点を使う。
-  const b = boundaries && boundaries.length === n - 1
+  const b = boundaries?.length === n - 1
     ? boundaries.map((v) => sign * v)
     : Array.from({ length: n - 1 }, (_, k) => (x[k] + x[k + 1]) / 2);
 

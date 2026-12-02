@@ -50,6 +50,7 @@ import * as state from './state';
 import * as bookmark from './bookmark';
 import * as transition from './transition';
 import { focusBody } from './body-focus';
+import { required } from './core/required';
 
 let _btnNext!: HTMLAnchorElement;
 let _btnAfterword: HTMLAnchorElement | null = null;
@@ -75,7 +76,7 @@ function afterwordLabel(vol: number): string {
 const END_EPSILON = 4;
 
 // 末尾のボタンの Tab 停止を切り替える見張り（_wireEndFocus。init し直したら前の見張りを止める）
-let _endObservers: Array<IntersectionObserver | MutationObserver> = [];
+let _endObservers: (IntersectionObserver | MutationObserver)[] = [];
 // 末尾の導線のうち、Tab で止まりうる部品（リンクは href の有無にかかわらず含める：#btn-next の href は init の後に入る）
 const END_FOCUSABLE = 'a, button';
 // 末尾の器（#btn-container-end）を見張る刻み（交差の割合 5% ごと）。WebKit で末尾のボタンの出入りを拾うため（_wireEndFocus）
@@ -102,7 +103,7 @@ let _onReadRecorded: (() => void) | null = null;
 export function init(opts: NavOptions = {}): void {
     _onReadRecorded = opts.onReadRecorded ?? null;
     _mode = 'sec';
-    _btnNext = document.querySelector<HTMLAnchorElement>('#btn-next')!;
+    _btnNext = required(document.querySelector<HTMLAnchorElement>('#btn-next'), '#btn-next');
     _btnAfterword = document.querySelector<HTMLAnchorElement>('#btn-afterword');
 
     _wireLeave(_btnNext, state.getNextUrl);
@@ -117,7 +118,7 @@ export function init(opts: NavOptions = {}): void {
 export function initAfterword(vol: number): void {
     _mode = 'afterword';
     _afterwordVol = vol;
-    _btnNext = document.querySelector<HTMLAnchorElement>('#btn-next')!;
+    _btnNext = required(document.querySelector<HTMLAnchorElement>('#btn-next'), '#btn-next');
     _btnAfterword = document.querySelector<HTMLAnchorElement>('#btn-afterword');
 
     _wireLeave(_btnNext, state.getAfterwordNextUrl);
@@ -200,7 +201,7 @@ function _wireEndFocus(): void {
 function _wireScroll(): void {
     const container = document.querySelector<HTMLElement>('#main-container');
     if (container) {
-        container.addEventListener('scroll', () => _onScroll(container), { passive: true });
+        container.addEventListener('scroll', () => { _onScroll(container); }, { passive: true });
     }
 }
 

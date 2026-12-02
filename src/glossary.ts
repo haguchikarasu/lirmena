@@ -37,12 +37,12 @@
 /** 五十音の行名（md の行見出し `# あ` などに使える値。この順で並ぶ） */
 export const KANA_ROWS = ['あ', 'か', 'さ', 'た', 'な', 'は', 'ま', 'や', 'ら', 'わ'] as const;
 
-export interface GlossaryLang { lang: string; word: string }
+export type GlossaryLang = { lang: string; word: string }
 export type GlossaryBlock =
     | { type: 'p'; text: string }
     | { type: 'table'; rows: string[][] }
     | { type: 'ol'; items: string[] };
-export interface GlossaryEntry {
+export type GlossaryEntry = {
     term: string;
     /** 要素 id（`g-見出し語`）。直リンク #g-見出し語 と相互参照の飛び先 */
     id: string;
@@ -53,7 +53,7 @@ export interface GlossaryEntry {
     /** 本文が「→X」1 行だけの項目なら X、それ以外は null */
     alias: string | null;
 }
-export interface Glossary {
+export type Glossary = {
     entries: GlossaryEntry[];
     /** パース中に見つけた構造の違反（validateGlossary が他の違反と合わせて返す） */
     issues: string[];
@@ -252,7 +252,7 @@ export function loadGlossary(): Promise<Glossary> {
 
 // ===== DOM：一覧の描画と結線 =====
 
-export interface GlossaryUi {
+export type GlossaryUi = {
     /** 一覧を入れる器（中身は作り直す） */
     list: HTMLElement;
     search: HTMLInputElement;
@@ -406,7 +406,7 @@ export function renderGlossary(ui: GlossaryUi, g: Glossary): void {
     // 相互参照：飛び先が絞り込みで隠れていたら検索を解いてから飛ぶ。着地した項目を一瞬光らせる
     ui.list.addEventListener('click', (ev) => {
         const a = (ev.target as Element | null)?.closest<HTMLAnchorElement>('a.gl-ref');
-        if (!a || !a.dataset.target) return;
+        if (!a?.dataset.target) return;
         ev.preventDefault();
         const target = ui.list.ownerDocument.getElementById(a.dataset.target);
         if (!target) return;
@@ -423,7 +423,7 @@ export function renderGlossary(ui: GlossaryUi, g: Glossary): void {
  */
 export function flash(el: HTMLElement): void {
     el.classList.remove('gl-flash');
-    void el.offsetWidth;   // 同じ項目に続けて飛んだときもアニメーションをやり直す
+    el.getBoundingClientRect();   // レイアウトを計算させ、同じ項目に続けて飛んだときもアニメーションをやり直す
     el.classList.add('gl-flash');
 }
 

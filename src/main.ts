@@ -69,6 +69,7 @@ import * as analytics from './analytics';
 import { canWriteAutoSave, computeStoryStage, type StoryStage } from './volumes';
 import { isFrontier } from './suppression';
 import * as recordHold from './core/record-hold';
+import { required } from './core/required';
 import * as holdBadge from './ui/hold-badge';
 import type { Scene, BgLayerSpec, EpisodesData, CharactersData, StoryData, SecAddress } from './types';
 
@@ -162,13 +163,13 @@ async function _bootstrapSec(story: StoryData, ep: number, sec: number): Promise
     const mainContainer = _initMainContainer();
 
     settings.init({
-        onClearBookmarks: () => bookmark.clearAllBookmarks(),   // 手動の栞だけ（core/storage）
-        onClearReached: () => bookmark.clearReached(),
-        onClearRead: () => bookmark.clearRead(),                // 読破とオートセーブ（core/storage）
-        onWritingModeChange: () => _onWritingModeChange(mainContainer),
-        onReadingAnchorChange: () => tutorial.showAnchorChange(),   // 設定のスライダー：マーカー・背景・線
+        onClearBookmarks: () => { bookmark.clearAllBookmarks(); },   // 手動の栞だけ（core/storage）
+        onClearReached: () => { bookmark.clearReached(); },
+        onClearRead: () => { bookmark.clearRead(); },                // 読破とオートセーブ（core/storage）
+        onWritingModeChange: () => { _onWritingModeChange(mainContainer); },
+        onReadingAnchorChange: () => { tutorial.showAnchorChange(); },   // 設定のスライダー：マーカー・背景・線
     });
-    device.init({ onDeviceChange: () => _onDeviceChange(mainContainer) });
+    device.init({ onDeviceChange: () => { _onDeviceChange(mainContainer); } });
     bookmark.init();
 
     const read = bookmark.getRead();
@@ -222,7 +223,7 @@ async function _bootstrapSec(story: StoryData, ep: number, sec: number): Promise
     bg.subscribe(reader.handleScroll);
     _wireScrollEnd(mainContainer);
 
-    requestAnimationFrame(() => requestAnimationFrame(() => nav.arm()));
+    requestAnimationFrame(() => requestAnimationFrame(() => { nav.arm(); }));
 
     const loadingEl = document.querySelector<HTMLElement>('#loading');
     if (loadingEl) loadingEl.hidden = true;
@@ -285,13 +286,13 @@ async function _bootstrapAfterword(story: StoryData, vol: number): Promise<void>
     const mainContainer = _initMainContainer();
 
     settings.init({
-        onClearBookmarks: () => bookmark.clearAllBookmarks(),   // 手動の栞だけ（core/storage）
-        onClearReached: () => bookmark.clearReached(),
-        onClearRead: () => bookmark.clearRead(),                // 読破とオートセーブ（core/storage）
-        onWritingModeChange: () => _onWritingModeChange(mainContainer),
-        onReadingAnchorChange: () => tutorial.showAnchorChange(),   // 設定のスライダー：マーカー・背景・線
+        onClearBookmarks: () => { bookmark.clearAllBookmarks(); },   // 手動の栞だけ（core/storage）
+        onClearReached: () => { bookmark.clearReached(); },
+        onClearRead: () => { bookmark.clearRead(); },                // 読破とオートセーブ（core/storage）
+        onWritingModeChange: () => { _onWritingModeChange(mainContainer); },
+        onReadingAnchorChange: () => { tutorial.showAnchorChange(); },   // 設定のスライダー：マーカー・背景・線
     });
-    device.init({ onDeviceChange: () => _onDeviceChange(mainContainer) });
+    device.init({ onDeviceChange: () => { _onDeviceChange(mainContainer); } });
     bookmark.init();
 
     const read = bookmark.getRead();
@@ -331,7 +332,7 @@ async function _bootstrapAfterword(story: StoryData, vol: number): Promise<void>
     bg.subscribe(reader.handleScroll);
     _wireScrollEnd(mainContainer);
 
-    requestAnimationFrame(() => requestAnimationFrame(() => nav.arm()));
+    requestAnimationFrame(() => requestAnimationFrame(() => { nav.arm(); }));
 
     const loadingEl = document.querySelector<HTMLElement>('#loading');
     if (loadingEl) loadingEl.hidden = true;
@@ -383,7 +384,7 @@ function _toBgLayerSpecs(scenes: Scene[]): BgLayerSpec[] {
 
 /** #main-container を取得し、wheel/pan/immersive/keyscroll の共通結線を行う（両モード共通） */
 function _initMainContainer(): HTMLElement {
-    const mainContainer = document.querySelector<HTMLElement>('#main-container')!;
+    const mainContainer = required(document.querySelector<HTMLElement>('#main-container'), '#main-container');
     mainContainer.addEventListener('wheel', (e) => {
         if (axis.getMode() === 'horizontal') return;
         // Ctrl（Mac の Firefox は Cmd も）つきのホイールはブラウザの拡大縮小＝止めずに任せる。
@@ -407,7 +408,7 @@ function _initMainContainer(): HTMLElement {
 // _wireScrollEnd(container: HTMLElement): void
 function _wireScrollEnd(container: HTMLElement): void {
     const type = 'onscrollend' in window ? 'scrollend' : 'scroll';
-    container.addEventListener(type, () => reader.handleScrollEnd(), { passive: true });
+    container.addEventListener(type, () => { reader.handleScrollEnd(); }, { passive: true });
 }
 
 /**
@@ -418,7 +419,7 @@ function _restoreInitialScroll(container: HTMLElement, address: SecAddress): voi
     const { ep, sec } = address;
 
     const jump = bookmark.readPendingJump();
-    if (jump && jump.ep === ep && jump.sec === sec) {
+    if (jump?.ep === ep && jump.sec === sec) {
         bookmark.clearPendingJump();
         if (jump.ratio) _scrollToRatio(container, jump.ratio);
         else if (jump.scene > 0) _scrollToScene(jump.scene);
@@ -429,7 +430,7 @@ function _restoreInitialScroll(container: HTMLElement, address: SecAddress): voi
     // 「もどる」系の着地（要件 06-6）。読破済みなら末尾、未読なら先頭。末尾の着地は読了ラインより先なので、
     // 未読の節へ運ぶと読まずに読破が付く（巻末なら stage まで上がる）。
     const end = bookmark.readPendingScrollEnd();
-    if (end && end.ep === ep && end.sec === sec) {
+    if (end?.ep === ep && end.sec === sec) {
         bookmark.clearPendingScrollEnd();
         if (bookmark.hasRead(ep, sec)) _scrollToEnd(container);
         else _scrollToHead(container);
@@ -443,7 +444,7 @@ function _restoreInitialScroll(container: HTMLElement, address: SecAddress): voi
             return;
         }
         const auto = bookmark.getAutoSave();
-        if (auto && auto.ep === ep && auto.sec === sec) {
+        if (auto?.ep === ep && auto.sec === sec) {
             _scrollToRatio(container, auto.ratio);
             return;
         }

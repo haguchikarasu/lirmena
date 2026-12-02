@@ -75,7 +75,7 @@ export function bgImageFiles(text: string): string[] {
 export function hasStubTag(text: string): boolean {
     for (const m of _normalize(text).matchAll(TAG_RE)) {
         const file = _tagFile(m[1]);
-        if (file !== null && file.startsWith(STUB_PREFIX)) return true;
+        if (file?.startsWith(STUB_PREFIX)) return true;
     }
     return false;
 }
@@ -164,7 +164,7 @@ export function checkBodySyntax(text: string): string[] {
             const at = m.index ?? 0;
             if (m[0] === '|' || m[0] === '^') {
                 errors.push(`${lineOf(at)} 行目: 対になっていない ${m[0]}（ルビ |基《よみ》・縦中横 ^…^ の書き損じ）`);
-            } else if (m[4] !== undefined && m[4].includes('\n')) {
+            } else if (m[4]?.includes('\n')) {
                 errors.push(`${lineOf(at)} 行目: 縦中横 ^…^ が行をまたいでいる（^ の書き損じ）`);
             }
         }

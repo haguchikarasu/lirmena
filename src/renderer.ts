@@ -4,7 +4,7 @@
  * export: renderScenes(scenes: Scene[]): void
  *         buildNodes(nodes: TextNode[]): Node[]（テスト用に公開。DOM 取得を伴わない純粋な組み立て）
  *         shouldIndent(first: string | undefined): boolean（テスト用に公開）
- * 依存: parser.ts（TextNode 型）、types.ts（Scene 型）
+ * 依存: parser.ts（TextNode 型）、types.ts（Scene 型）、core/required.ts（本文の入れ物の取り出し）
  *
  * Scene.content は TextNode[] として実装する（types.ts 側は unknown のまま。本モジュールでキャスト）。
  *
@@ -35,6 +35,7 @@
 
 import type { Scene } from "./types";
 import type { TextNode } from "./parser";
+import { required } from "./core/required";
 
 // 字下げしない段落の先頭文字（要件 05-4）。意味（地の文か会話文か）ではなく形（行頭の文字）で決める。
 //   U+3000     … 原稿が自前でインデント済みの段落（ブロック引用）。表示側で重ねない
@@ -48,8 +49,15 @@ const DQ_VERTICAL: ReadonlyMap<string, string> = new Map([['“', '〝'], ['”'
 // 引用符で分割し、引用符自身も結果に残す（キャプチャ付き）。g を付けない＝test() が状態を持たない
 const DQ_SPLIT = new RegExp(`([${[...DQ_VERTICAL.keys()].join('')}])`);
 
-const mainContainerEl = document.querySelector<HTMLElement>('#main-container')!;
-const sceneContentEl = document.querySelector<HTMLElement>('#scene-content')!;
+// 本文の入れ物は描くときに取り出す（このモジュールはエディタのプレビューと単体テストも読み込み、そこには
+// #main-container が無い。読み込んだ時点で探すと、無い所で例外になる）
+// _containers(): { main: HTMLElement; scene: HTMLElement }
+function _containers(): { main: HTMLElement; scene: HTMLElement } {
+    return {
+        main: required(document.querySelector<HTMLElement>('#main-container'), '#main-container'),
+        scene: required(document.querySelector<HTMLElement>('#scene-content'), '#scene-content'),
+    };
+}
 
 // 現在 sec の全シーンを #scene-content に連続レイアウトで一括生成し、表示する。
 // renderScenes(scenes: Scene[]): void
@@ -61,10 +69,11 @@ export function renderScenes(scenes: Scene[]): void {
         sceneEl.append(...buildNodes(scene.content as TextNode[]));
         frag.appendChild(sceneEl);
     }
-    sceneContentEl.replaceChildren(frag);
+    const { main, scene } = _containers();
+    scene.replaceChildren(frag);
 
-    mainContainerEl.hidden = false;
-    sceneContentEl.hidden = false;
+    main.hidden = false;
+    scene.hidden = false;
 }
 
 // 段落の先頭文字から字下げの要否を返す。空段落（first === undefined）は字下げしない。

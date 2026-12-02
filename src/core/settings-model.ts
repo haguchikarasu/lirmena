@@ -34,7 +34,7 @@ export type FontWeight = 'normal' | 'bold';
 // axis.ts の WritingMode と同値。両者は import で結ばず <html data-writing-mode> 属性＝DOM 契約で疎結合に保つ。
 export type WritingMode = 'vertical' | 'horizontal';
 
-export interface Settings {
+export type Settings = {
     fontSize: FontSize;
     fontFamily: FontFamily;
     lineGap: LineGap;
@@ -52,7 +52,7 @@ export const DEFAULTS: Readonly<Settings> = {
 
 export type PresetId = 'web' | 'book';
 
-export interface Preset {
+export type Preset = {
     id: PresetId;
     name: string;
     desc: string;
@@ -109,7 +109,7 @@ export function saveSetting(key: keyof Settings, value: string): void {
 // 5 項目すべてを保存する（プリセット・本文の「設定を初期値に戻す」）。
 // saveSettings(values: Settings): void
 export function saveSettings(values: Settings): void {
-    for (const key of Object.keys(DEFAULTS) as Array<keyof Settings>) {
+    for (const key of Object.keys(DEFAULTS) as (keyof Settings)[]) {
         localStorage.setItem(LS_KEYS[key], values[key]);
     }
 }
@@ -119,7 +119,7 @@ export function saveSettings(values: Settings): void {
 // 読書点を含めるのは「設定を初期値に戻す」がグローバルな初期化だから（要件 06-4）。
 // removeSettings(): void
 export function removeSettings(): void {
-    for (const key of Object.keys(DEFAULTS) as Array<keyof Settings>) {
+    for (const key of Object.keys(DEFAULTS) as (keyof Settings)[]) {
         localStorage.removeItem(LS_KEYS[key]);
     }
     localStorage.removeItem(LS_READING_ANCHOR);
@@ -145,7 +145,7 @@ export function saveReadingAnchor(percent: number): number {
 // 表示設定2組が全項目同値か。Object.keys(DEFAULTS) 走査なので設定項目が増えても自動追従する。
 // sameSettings(a: Settings, b: Settings): boolean
 export function sameSettings(a: Settings, b: Settings): boolean {
-    return (Object.keys(DEFAULTS) as Array<keyof Settings>).every((k) => a[k] === b[k]);
+    return (Object.keys(DEFAULTS) as (keyof Settings)[]).every((k) => a[k] === b[k]);
 }
 
 // 現在値が完全一致するプリセットの id。一致しなければ null（＝カスタム）。永続化しない派生状態。

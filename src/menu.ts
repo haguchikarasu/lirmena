@@ -56,6 +56,7 @@ import * as share from './ui/share';
 import * as sheet from './ui/sheet';
 import * as worldSheet from './ui/world-sheet';
 import * as tutorial from './tutorial';
+import { required } from './core/required';
 import type { CharactersData } from './types';
 import type { StoryStage } from './volumes';
 
@@ -72,8 +73,8 @@ let _charactersData: CharactersData = [];
 // init(characters: CharactersData): void
 export function init(characters: CharactersData): void {
     _charactersData = characters;
-    _toggle = document.querySelector<HTMLButtonElement>('#menu-toggle')!;
-    _panel = document.querySelector<HTMLElement>('#menu-panel')!;
+    _toggle = required(document.querySelector<HTMLButtonElement>('#menu-toggle'), '#menu-toggle');
+    _panel = required(document.querySelector<HTMLElement>('#menu-panel'), '#menu-panel');
     const bm = document.getElementById('bookmark-popup');
     _bookmark = bm instanceof HTMLDialogElement ? bm : null;
     worldSheet.init({ characters: () => _charactersData, stage: _pageStage });
@@ -181,7 +182,7 @@ function _wireBookmarkPopup(): void {
     for (const btn of dlg.querySelectorAll<HTMLButtonElement>('[data-slot]')) {
         const slot = Number(btn.dataset.slot);
         btn.addEventListener('click', () => {
-            const container = document.querySelector<HTMLElement>('#main-container')!;
+            const container = required(document.querySelector<HTMLElement>('#main-container'), '#main-container');
             const range = axis.getProgressRange(container);
             const ratio = range > 0 ? axis.getProgress(container) / range : 0;
             bookmark.addBookmark(state.getCurrent(), ratio, slot);

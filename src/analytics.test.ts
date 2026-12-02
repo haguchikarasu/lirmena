@@ -74,7 +74,7 @@ describe('buildSecOrderIndex', () => {
                 ],
             },
         ];
-        const before = JSON.parse(JSON.stringify(reversed));
+        const before = structuredClone(reversed);
         buildSecOrderIndex(reversed);
         expect(reversed).toEqual(before);
     });
@@ -130,19 +130,21 @@ describe('computeFurthestPosition', () => {
 });
 
 describe('send（window.gtag への結線）', () => {
+    // gtag は analytics.ts 内の型で持つので、テストでも代入で型を付けて使う
+    const w: Window & { gtag?: (...args: unknown[]) => void } = window;
     const SETTINGS = { fontSize: 'medium' as const, fontFamily: 'serif' as const, lineGap: 'on' as const, fontWeight: 'normal' as const, writingMode: 'horizontal' as const };
 
     beforeEach(() => {
-        window.gtag = undefined;
+        w.gtag = undefined;
     });
     afterEach(() => {
         vi.restoreAllMocks();
-        window.gtag = undefined;
+        w.gtag = undefined;
     });
 
     it('reader_snapshot イベントとして1回呼ぶ（パラメータ形状）', () => {
         const gtag = vi.fn();
-        window.gtag = gtag;
+        w.gtag = gtag;
         send(SETTINGS, 2, ['01-01'], ['01-01', '01-02'], EPISODES);
 
         expect(gtag).toHaveBeenCalledTimes(1);
@@ -160,6 +162,6 @@ describe('send（window.gtag への結線）', () => {
     });
 
     it('window.gtag が未定義でも例外を投げない', () => {
-        expect(() => send(SETTINGS, 1, [], [], EPISODES)).not.toThrow();
+        expect(() => { send(SETTINGS, 1, [], [], EPISODES); }).not.toThrow();
     });
 });

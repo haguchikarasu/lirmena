@@ -167,7 +167,7 @@ function _wireButtons(): void {
     if (prev) {
         const addr = state.getTitlePrevAddress();
         // 遷移先（前 ep 最終 sec）をロード時に終端へスクロールさせる（オートセーブ復元より優先）。
-        _wireLink(prev, state.getTitlePrevUrl(), addr ? () => bookmark.writePendingScrollEnd(addr.ep, addr.sec) : undefined);
+        _wireLink(prev, state.getTitlePrevUrl(), addr ? () => { bookmark.writePendingScrollEnd(addr.ep, addr.sec); } : undefined);
     }
 
     // 目次に戻る（<a href>）。現在ページのクエリ（例 ?dev）を引き継ぐため href を JS で上書きする。

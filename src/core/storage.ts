@@ -98,8 +98,8 @@ const KEY_LEGACY_PENDING_JUMP_AFTERWORD = 'pendingJumpAfterword';
 const KEY_SCHEMA_VERSION = 'schemaVersion';
 const KEY_LEGACY_SCENE_READ = 'sceneRead';
 
-let _reached: Set<SecKey> = new Set();
-let _read: Set<SecKey> = new Set();
+let _reached = new Set<SecKey>();
+let _read = new Set<SecKey>();
 let _bookmarks: BookmarkEntry[] = [];
 
 // 自動記録の抑止フラグ。到達・読了とオートセーブで 2 系統に分ける（オートセーブだけ、読み返しでも止めるため）。
@@ -554,7 +554,7 @@ function _migrateBookmarks(): void {
 // _readAutoSaveFromKey が ep/sec を引き継ぎ ratio=0（旧 px は割合化できないため）に落とす。
 function _migrateAutoSave(): void {
     let auto = _readAutoSaveFromKey(KEY_AUTOSAVE);
-    if (!auto) auto = _readAutoSaveFromKey(`${KEY_AUTOSAVE}.vertical`);
+    auto ??= _readAutoSaveFromKey(`${KEY_AUTOSAVE}.vertical`);
     if (!auto) return;
     const entry: AutoSaveEntry = { ep: auto.ep, sec: auto.sec, ratio: 0, savedAt: auto.savedAt };
     localStorage.setItem(KEY_AUTOSAVE, JSON.stringify(entry));

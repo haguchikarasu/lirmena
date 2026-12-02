@@ -15,7 +15,7 @@ export function init(): void {
     const popup = document.getElementById('hold-popup');
     if (!badge || !(popup instanceof HTMLDialogElement)) return;
     sheet.init(popup);
-    badge.addEventListener('click', () => sheet.open(popup, { opener: badge }));
+    badge.addEventListener('click', () => { sheet.open(popup, { opener: badge }); });
 }
 
 // 札の表示を切り替える。保留中で最前線でない本文ページのときだけ出す。

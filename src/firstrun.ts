@@ -44,7 +44,7 @@ import * as settings from './settings';
 const KEY_PRESET_ASKED = 'lirmena.presetAsked';
 
 let _popup: HTMLDialogElement | null = null;
-let _onDone: () => void = () => {};
+let _onDone: () => void = () => { /* init で受け手を渡されるまでは何もしない */ };
 let _done = false;
 let _closed = false;
 
@@ -81,7 +81,7 @@ function _shouldAsk(): boolean {
 function _finish(): void {
     if (_done) return;
     _done = true;
-    queueMicrotask(() => _onDone());
+    queueMicrotask(() => { _onDone(); });
 }
 
 // 質問済みフラグを立て、ダイアログを閉じて onDone を呼ぶ。すべての閉じ口がここを通る（どの経路でもフラグを

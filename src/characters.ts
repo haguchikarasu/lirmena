@@ -123,7 +123,8 @@ export function render(el: HTMLElement, data: CharactersData, stage: StoryStage,
 
     const list = (): CharacterEntry[] => data.find(e => e.volume === vol)?.characters ?? [];
     const notify = (): void => opts.onChange?.({ vol, name: list()[sel].name });
-    if (opts.initial?.name !== undefined) sel = Math.max(0, list().findIndex(c => c.name === opts.initial!.name));
+    const initialName = opts.initial?.name;
+    if (initialName !== undefined) sel = Math.max(0, list().findIndex(c => c.name === initialName));
 
     // 巻を切り替える（顔の帯と詳細を描き直す）。選んでいた人がその巻にもいれば同じ人のまま（巻ごとの紹介を
     // 見比べるのが主な使い道）、いなければ先頭の人。巻のボタンは作り直さない（押したボタンにフォーカスを残す）
@@ -132,7 +133,7 @@ export function render(el: HTMLElement, data: CharactersData, stage: StoryStage,
         const name = list()[sel]?.name;
         vol = v;
         const i = list().findIndex(c => c.name === name);
-        vnav.querySelectorAll('.cv-vol').forEach((b, j) => b.setAttribute('aria-pressed', String(vols[j] === vol)));
+        vnav.querySelectorAll('.cv-vol').forEach((b, j) => { b.setAttribute('aria-pressed', String(vols[j] === vol)); });
         drawFaces();
         faces.scrollLeft = 0;
         select(i < 0 ? 0 : i);
@@ -153,7 +154,7 @@ export function render(el: HTMLElement, data: CharactersData, stage: StoryStage,
             b.className = 'cv-vol';
             b.textContent = `${v}巻`;
             b.setAttribute('aria-pressed', String(v === vol));
-            b.addEventListener('click', () => switchTo(v));
+            b.addEventListener('click', () => { switchTo(v); });
             vnav.appendChild(b);
         }
     };
@@ -185,7 +186,7 @@ export function render(el: HTMLElement, data: CharactersData, stage: StoryStage,
             name.className = 'cv-face-name';
             applyRuby(c.name, name);
             b.appendChild(name);
-            b.addEventListener('click', () => select(i));
+            b.addEventListener('click', () => { select(i); });
             faces.appendChild(b);
         });
     };
@@ -218,7 +219,7 @@ export function render(el: HTMLElement, data: CharactersData, stage: StoryStage,
 
     const select = (i: number): void => {
         sel = i;
-        faces.querySelectorAll('.cv-face').forEach((b, j) => b.setAttribute('aria-pressed', String(j === sel)));
+        faces.querySelectorAll('.cv-face').forEach((b, j) => { b.setAttribute('aria-pressed', String(j === sel)); });
         drawDetail();
         notify();
         // 選んだ人が帯の中で見えるように横へ送る（帯の外のページは動かさない）

@@ -22,7 +22,7 @@ export type Device = 'pc' | 'sp';
 const MEDIA_QUERY = '(pointer: coarse)';
 
 let _current: Device = 'pc';
-let _onChange: (device: Device) => void = () => {};
+let _onChange: (device: Device) => void = () => { /* init で受け手を渡されるまでは何もしない */ };
 let _mql: MediaQueryList | null = null;
 
 // matchMedia を評価して 'sp' | 'pc' を返す。matchMedia が使えない環境（古い JSDOM 等）は 'pc' にフォールバック。
@@ -47,13 +47,9 @@ export function init(callbacks?: { onDeviceChange?: (device: Device) => void }):
     document.documentElement.setAttribute('data-device', _current);
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
     _mql = window.matchMedia(MEDIA_QUERY);
-    // 古い iOS/Safari（13 以前）は MediaQueryList.addEventListener を持たず addListener のみ。
-    // addEventListener を優先し、無ければ addListener にフォールバックする（無ガードだと init が throw して bootstrap ごと落ちる）。
-    if (typeof _mql.addEventListener === 'function') {
-        _mql.addEventListener('change', _handleChange);
-    } else if (typeof _mql.addListener === 'function') {
-        _mql.addListener(_handleChange);
-    }
+    // 以前は addEventListener を持たない Safari 13 以前のために addListener へのフォールバックを置いていた。
+    // 対応環境は「半年以内の版」なので外した（非推奨の API。plan 2026-12-02 の決定 22）
+    _mql.addEventListener('change', _handleChange);
 }
 
 // matchMedia の change リスナ。値が変わったときだけ属性反映＋コールバック起動。

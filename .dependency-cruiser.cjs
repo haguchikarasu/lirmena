@@ -89,6 +89,8 @@ module.exports = {
   ],
   allowed: [
     { from: {}, to: { path: '(^|/)src/types\\.ts$' } },
+    // core/required は `el!` の代わりの取り出し（無ければ名前つきの例外）。依存の無い 1 関数なので、types と同じくどこからでも読んでよい
+    { from: {}, to: { path: '(^|/)src/core/required\\.ts$' } },
     // 目次は core（storage・record-hold・settings-model・query・preview・changelog・theme・schedule）と ui（settings-panel・share・
     // confirm・ruby）を読む。資料（人物・地図・用語）は目次からはページへ移るだけなので、資料シートも描画の部品も読まない。
     { from: { path: '(^|/)src/index\\.ts$' },    to: { path: '(^|/)src/((volumes|ruby)\\.ts|core/(storage|record-hold|settings-model|query|preview|changelog|theme|schedule|scroll-intent)\\.ts|ui/(settings-panel|share|confirm)\\.ts)$' } },

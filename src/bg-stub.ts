@@ -144,12 +144,12 @@ export function bgStub(): BgStubPlugin {
     apply: 'serve',
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
-        if (req.method !== 'GET' && req.method !== 'HEAD') return next();
+        if (req.method !== 'GET' && req.method !== 'HEAD') { next(); return; }
         const path = (req.url ?? '').split('?')[0];
         const m = STUB_RE.exec(path);
-        if (m === null) return next();
+        if (m === null) { next(); return; }
         let label: string;
-        try { label = decodeURIComponent(m[1]); } catch { return next(); } // 壊れたエンコードはスタブ扱いしない
+        try { label = decodeURIComponent(m[1]); } catch { next(); return; } // 壊れたエンコードはスタブ扱いしない
         const hue = stubHue(label, txtPathFor(server.config.publicDir, path, req.headers.referer));
         res.statusCode = 200;
         res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');

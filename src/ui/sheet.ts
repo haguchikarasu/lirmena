@@ -48,7 +48,7 @@ export function init(dlg: HTMLDialogElement, opts: { onEscape?: (e: KeyboardEven
         if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close(dlg);
     });
     for (const btn of dlg.querySelectorAll<HTMLElement>('[data-sheet-close]')) {
-        btn.addEventListener('click', () => close(dlg));
+        btn.addEventListener('click', () => { close(dlg); });
     }
     if (opts.onEscape) {
         const onEscape = opts.onEscape;
@@ -132,9 +132,10 @@ function _wireDrag(dlg: HTMLDialogElement): void {
         const h0 = dlg.getBoundingClientRect().height;
         const vh = window.innerHeight;
         if (dlg.dataset.detent === 'fit' && !dlg.style.height) fitH = h0;
-        const isFit = dlg.dataset.detent === 'fit' && fitH !== null;
-        const max = isFit ? fitH! : vh * MAX_RATIO;
-        const closeAt = isFit ? Math.min(vh * CLOSE_RATIO, fitH! * FIT_CLOSE_RATIO) : vh * CLOSE_RATIO;
+        // fit の段で中身の高さを控えてあるときだけ、その高さを上限と閉じる位置の基準にする
+        const fit = dlg.dataset.detent === 'fit' ? fitH : null;
+        const max = fit ?? vh * MAX_RATIO;
+        const closeAt = fit !== null ? Math.min(vh * CLOSE_RATIO, fit * FIT_CLOSE_RATIO) : vh * CLOSE_RATIO;
         drag = { y0: e.clientY, h0, max: Math.max(h0, max), closeAt, lastY: e.clientY, lastT: e.timeStamp, v: 0, id: e.pointerId, on: false };
         // ボタンの上でなければすぐ掴む。ボタンの上なら動くまで待つ（ただ押しただけならボタンとして働く）
         if (!t.closest('button')) _grab(drag);

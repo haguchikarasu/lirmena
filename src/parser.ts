@@ -79,7 +79,7 @@ export function parse(text: string): Scene[] {
     tags.push({ start: m.index, end: m.index + m[0].length, bgFile, bgPositionX, bgPositionY, bgDim });
   }
 
-  const segments: Array<{ bgFile: string | null; bgPositionX?: string; bgPositionY?: string; bgDim?: number; raw: string }> = [];
+  const segments: { bgFile: string | null; bgPositionX?: string; bgPositionY?: string; bgDim?: number; raw: string }[] = [];
 
   if (tags.length === 0) {
     segments.push({ bgFile: null, raw: src });
@@ -97,11 +97,11 @@ export function parse(text: string): Scene[] {
       // before（直前シーンの末尾改行）を直前シーンから剥がし、after（当シーン先頭改行）と
       // 合算して max(before+after-1, 0) 個を当シーン先頭に置き直す。これでタグを跨ぐ空行が
       // 同一シーン内の \n\n（blank）として残る。
-      const after = raw.match(/^\n+/)?.[0].length ?? 0;
+      const after = (/^\n+/.exec(raw))?.[0].length ?? 0;
       const prev = segments[segments.length - 1];
       let before = 0;
       if (prev !== undefined) {
-        before = prev.raw.match(/\n+$/)?.[0].length ?? 0;
+        before = (/\n+$/.exec(prev.raw))?.[0].length ?? 0;
         prev.raw = prev.raw.slice(0, prev.raw.length - before);
       }
       raw = "\n".repeat(Math.max(before + after - 1, 0)) + raw.slice(after);

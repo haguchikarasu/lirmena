@@ -21,7 +21,7 @@ export function focusBody(): boolean {
     if (!body || body.hidden) return false;
     if (!body.hasAttribute('tabindex')) {
         body.tabIndex = -1;
-        body.addEventListener('blur', () => body.removeAttribute('tabindex'), { once: true });
+        body.addEventListener('blur', () => { body.removeAttribute('tabindex'); }, { once: true });
     }
     body.focus({ preventScroll: true });
     return document.activeElement === body;

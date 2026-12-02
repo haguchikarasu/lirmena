@@ -28,7 +28,9 @@
  *                                                         公開済み sec に 0 始まりの通し番号を振り、到達／読了の
  *                                                         各キーで最大値を求める。該当キーが1つも無ければ -1
  *
- * window.gtag の型宣言：TypeScript側にこれまで無かったため当ファイルで declare global する（any不使用）。
+ * window.gtag の型：TypeScript 側に無いので、当ファイルの中だけで GtagWindow として足す（any 不使用）。
+ *   以前は declare global で Window を広げていたが、interface の合体に頼る書き方なので、型の書き方を type に
+ *   そろえる規則（ESLint の consistent-type-definitions）に合わせて、ファイルの中に閉じた。
  *   実体の有無・?dev 等による無効化判定は本文シェルの gtag.js 導入インラインスクリプトが担う既存機構に
  *   委ね、当ファイルでは再実装しない（blockGA=true でも window.gtag は空撃ちになるだけで実害なし）。
  */
@@ -45,11 +47,8 @@ type SettingsSnapshot = {
 
 type StoryStageValue = 1 | 2 | 3 | 4 | 5;
 
-declare global {
-    interface Window {
-        gtag?: (...args: unknown[]) => void;
-    }
-}
+// gtag.js が置く window.gtag（無ければ送らない）。Window はこの形に代入できる（足すのは省略できる 1 項目だけ）
+type GtagWindow = Window & { gtag?: (...args: unknown[]) => void };
 
 const EVENT_NAME = 'reader_snapshot';
 
@@ -66,7 +65,8 @@ export function send(
     const furthestRead = computeFurthestPosition(read, order);
     const furthestReached = computeFurthestPosition(reached, order);
 
-    window.gtag?.('event', EVENT_NAME, {
+    const w: GtagWindow = window;
+    w.gtag?.('event', EVENT_NAME, {
         font_size: settings.fontSize,
         font_family: settings.fontFamily,
         line_gap: settings.lineGap,

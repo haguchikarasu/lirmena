@@ -64,8 +64,8 @@ export function init(): void {
 function _canGoBack(): boolean {
     let from: URL | null;
     try { from = document.referrer ? new URL(document.referrer) : null; } catch { from = null; }
-    const ours = !!from && from.origin === location.origin && from.pathname.startsWith(import.meta.env.BASE_URL);
-    if (ours && WORLD_PAGE.test(from!.pathname)) {
+    const ours = from !== null && from.origin === location.origin && from.pathname.startsWith(import.meta.env.BASE_URL);
+    if (ours && from !== null && WORLD_PAGE.test(from.pathname)) {
         try { return sessionStorage.getItem(BACK_KEY) === '1' && history.length > 1; } catch { return false; }
     }
     try { sessionStorage.setItem(BACK_KEY, ours ? '1' : '0'); } catch { /* 覚えられなくても、このページでは判定できる */ }

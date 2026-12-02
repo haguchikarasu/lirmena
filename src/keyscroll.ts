@@ -41,7 +41,7 @@ const EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable]:not([conte
 // Space で押せる部品（Space はこちらに譲る）。リンクは入れない：リンクを押すのは Enter で、Space では押されない。
 const SPACE_ACTIVATES_SELECTOR = 'button, summary, [role="button"], [role="tab"]';
 
-export interface KeyInput {
+export type KeyInput = {
     key: string;
     shift: boolean;
     ctrl: boolean;

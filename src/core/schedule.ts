@@ -9,9 +9,9 @@
  */
 
 // ScheduleStory: 判定に要るフィールドだけ（types.ts の StoryData と構造的に互換）
-export type ScheduleStory = ReadonlyArray<{
-    episodes: ReadonlyArray<{ sections: ReadonlyArray<{ published: boolean; scheduledAt?: string }> }>;
-}>;
+export type ScheduleStory = readonly {
+    episodes: readonly { sections: readonly { published: boolean; scheduledAt?: string }[] }[];
+}[];
 
 // nextScheduledAt(story: ScheduleStory, now: number): Date | null
 // 未公開の sec の scheduledAt のうち、now（ミリ秒）より後でいちばん早いもの。無ければ null（＝時計ごと出さない）。

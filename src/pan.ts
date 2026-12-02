@@ -72,7 +72,7 @@ export function init(): void {
     const container = document.querySelector<HTMLElement>('#main-container');
     if (!container) return;
 
-    container.addEventListener('pointerdown', (e) => _onPointerDown(container, e));
+    container.addEventListener('pointerdown', (e) => { _onPointerDown(container, e); });
 
     // Shift キーの単独 tap（修飾キー同伴・他キー混在なし）で選択モードをトグルする。
     // 表示・選択可否の実体は CSS（html.is-selecting #main-container）。トグル状態はページ滞在中のみ維持。

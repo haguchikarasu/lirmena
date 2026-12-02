@@ -66,6 +66,7 @@
 import * as axis from './axis';
 import * as settings from './settings';
 import { focusBody } from './body-focus';
+import { required } from './core/required';
 
 // 全シェルの <head> early ブロック（localStorage の代用品）もこのキー名を持つ＝改名するときは両方直す（design/architecture.md）
 const KEY_TUTORIAL_SEEN = 'lirmena.tutorialSeen';
@@ -98,7 +99,7 @@ let _adjustTimer = 0;
 let _rootObserver: MutationObserver | null = null;
 
 // 読書点のキーの解釈に要る入力（keyscroll.ts の KeyInput と同じ形）。
-export interface AnchorKeyInput {
+export type AnchorKeyInput = {
     key: string;
     shift: boolean;
     ctrl: boolean;
@@ -109,7 +110,7 @@ export interface AnchorKeyInput {
 
 // ── 初回ガイド（カルーセル） ─────────────────────────────────────────
 type FigureKind = 'anchor' | 'drag' | 'menu';
-interface Step {
+type Step = {
     badge: string;
     title: string;
     body: string;              // innerHTML（<em>/<ruby> を含む）
@@ -150,7 +151,7 @@ const STEPS: Step[] = [
     },
 ];
 
-interface ShellRefs {
+type ShellRefs = {
     head: HTMLElement;
     badge: HTMLElement;
     title: HTMLElement;
@@ -241,7 +242,7 @@ export function showAnchorChange(): void {
     _marker.classList.add('is-adjusting');
     window.clearTimeout(_adjustTimer);
     const marker = _marker;
-    _adjustTimer = window.setTimeout(() => marker.classList.remove('is-adjusting'), ADJUST_LINE_MS);
+    _adjustTimer = window.setTimeout(() => { marker.classList.remove('is-adjusting'); }, ADJUST_LINE_MS);
 }
 
 // 読み始め側の三角でのキー：resolveAnchorKey が受けたキーだけ preventDefault して、読書点を動かす。
@@ -421,8 +422,7 @@ function _buildShell(): void {
     _el = null;
     if (!_popup) return;
 
-    let dots = '';
-    for (let i = 0; i < STEPS.length; i++) dots += '<span class="dot"></span>';
+    const dots = '<span class="dot"></span>'.repeat(STEPS.length);
 
     _popup.innerHTML =
         '<button type="button" class="tutorial-close" aria-label="閉じる">×</button>' +
@@ -453,13 +453,13 @@ function _buildShell(): void {
     if (rikka) rikka.style.backgroundImage = `url("${IMG_BASE}tutorial-guide-rikka.avif")`;
 
     _el = {
-        head: _popup.querySelector<HTMLElement>('.tutorial-head')!,
-        badge: _popup.querySelector<HTMLElement>('.tutorial-badge')!,
-        title: _popup.querySelector<HTMLElement>('.tutorial-title')!,
-        text: _popup.querySelector<HTMLElement>('.tutorial-text')!,
-        figslot: _popup.querySelector<HTMLElement>('.tutorial-figslot')!,
-        prev: _popup.querySelector<HTMLElement>('.tutorial-prev')!,
-        next: _popup.querySelector<HTMLElement>('.tutorial-next')!,
+        head: required(_popup.querySelector<HTMLElement>('.tutorial-head'), '.tutorial-head'),
+        badge: required(_popup.querySelector<HTMLElement>('.tutorial-badge'), '.tutorial-badge'),
+        title: required(_popup.querySelector<HTMLElement>('.tutorial-title'), '.tutorial-title'),
+        text: required(_popup.querySelector<HTMLElement>('.tutorial-text'), '.tutorial-text'),
+        figslot: required(_popup.querySelector<HTMLElement>('.tutorial-figslot'), '.tutorial-figslot'),
+        prev: required(_popup.querySelector<HTMLElement>('.tutorial-prev'), '.tutorial-prev'),
+        next: required(_popup.querySelector<HTMLElement>('.tutorial-next'), '.tutorial-next'),
         dots: Array.from(_popup.querySelectorAll<HTMLElement>('.tutorial-dots .dot')),
     };
 
@@ -482,7 +482,7 @@ function _buildShell(): void {
 function _figureHTML(kind: FigureKind): string {
     if (kind === 'anchor' || kind === 'drag') {
         // fig-line=読書点の線（緑）、fig-arrow=動かす方向（中立色）で概念を色分けする
-        return '' +
+        return (
             '<div class="fig fig-anchor' + (kind === 'drag' ? ' is-drag' : '') + '" aria-hidden="true">' +
                 '<div class="fig-band">' +
                     '<span class="fig-line"></span>' +
@@ -490,17 +490,19 @@ function _figureHTML(kind: FigureKind): string {
                     '<span class="fig-cap fig-cap--end"></span>' +
                     (kind === 'drag' ? '<span class="fig-arrow"></span>' : '') +
                 '</div>' +
-            '</div>';
+            '</div>'
+        );
     }
     // kind === 'menu'：実在するメニュー項目を並べ、本文で触れる「栞を追加 / キャラクター紹介 / 設定」を強調する
     const items = ['目次へもどる', '栞を追加', 'チュートリアル', '人物', '設定', '共有'];
     const hi: Record<string, boolean> = { '栞を追加': true, '人物': true, '設定': true };
     const lis = items.map((t) => '<li class="' + (hi[t] ? 'is-hi' : '') + '">' + t + '</li>').join('');
-    return '' +
+    return (
         '<div class="fig fig-menu" aria-hidden="true">' +
             '<div class="fig-menu-panel"><ul>' + lis + '</ul></div>' +
             '<div class="fig-fab">☰</div>' +
-        '</div>';
+        '</div>'
+    );
 }
 
 // 現ステップ(_step)の中身だけを差し替える（枠・ボタン・立ち絵の位置は据え置き）。
@@ -523,7 +525,7 @@ function _update(): void {
 // 見出し帯・カードの最大高を測って固定する（2パス: head 確定後に card を測る）。表示中でないと測れない。
 // _measureMax(): void
 function _measureMax(): void {
-    if (!_el || !_popup || !_popup.open) return;
+    if (!_el || !_popup?.open) return;
     const saved = _step;
     // パス1: 見出し帯の最大高を測る（両方解除して自然高で）
     _cardMinH = 0; _headMinH = 0;

@@ -62,7 +62,7 @@ export function init(source: WorldSource): void {
     _source = source;
     sheet.init(dlg, { onEscape: (e) => _tab !== 'glossary' || glossary.handleEscape(e) });
     for (const btn of dlg.querySelectorAll<HTMLButtonElement>('.sheet-tab[data-tab]')) {
-        btn.addEventListener('click', () => _show(btn.dataset.tab as WorldTab));
+        btn.addEventListener('click', () => { _show(btn.dataset.tab as WorldTab); });
     }
     const tablist = dlg.querySelector<HTMLElement>('.sheet-tabs');
     tablist?.addEventListener('keydown', _onTabKeydown);

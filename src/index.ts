@@ -53,6 +53,7 @@ import { themeKeyForStage, themePath, type ThemeFile } from './core/theme';
 import { nextScheduledAt, formatScheduledAt } from './core/schedule';
 import * as recordHold from './core/record-hold';
 import { pointerMeansScroll, wheelMeansHorizontal } from './core/scroll-intent';
+import { required } from './core/required';
 import * as settingsPanel from './ui/settings-panel';
 import * as share from './ui/share';
 import { confirmDialog } from './ui/confirm';
@@ -156,7 +157,7 @@ async function confirmAndRun(msg: string, run: () => void): Promise<void> {
 function _resumePoint(): ResumePoint | null {
     const auto = storage.getAutoSave();
     if (_story.length === 0) return auto ? { kind: 'autosave', ep: auto.ep, sec: auto.sec, ratio: auto.ratio } : null;
-    return resolveResumePoint(Array.from(storage.loadReadKeys()), auto, _story as unknown as Parameters<typeof resolveResumePoint>[2]);
+    return resolveResumePoint(Array.from(storage.loadReadKeys()), auto, _story);
 }
 
 // 地点へ着地させる受け渡しを書く。オートセーブの位置なら pendingJump、読破した節の末尾なら pendingScrollEnd（着地の手段が違う。_scrollToEnd）。
@@ -209,7 +210,7 @@ function renderCta(): void {
         label = posLabel(point.ep, point.sec);
         btn.textContent = '続きから読む';
         sub.textContent = label;
-        _ctaGo = () => _writeResumeLanding(point);
+        _ctaGo = () => { _writeResumeLanding(point); };
     } else {
         state = 'first';
         const first = secs[0];
@@ -322,7 +323,7 @@ function applyStoryStage(): void {
     const read = Array.from(storage.loadReadKeys());
     // computeStoryStage は types.ts の StoryData を受けるが、ローカルの StoryVolume は判定に要るフィールド
     // （volume・epRange・episodes.sections.published）を全て持つので構造的に互換
-    const stage = computeStoryStage(read, _story as unknown as Parameters<typeof computeStoryStage>[1]);
+    const stage = computeStoryStage(read, _story);
     document.documentElement.dataset.storyStage = String(stage);
     // 次回ロードの早期スクリプト（全シェル）が読むキャッシュ。値は 1〜5 の文字列のみ
     try { localStorage.setItem('lirmena.storyStage', String(stage)); } catch { /* noop */ }
@@ -540,8 +541,11 @@ function _rebuildHeroGallery(stage: StoryStage): void {
     const status = document.getElementById('idx-hero-status');
     if (status) status.textContent = '';
     // ページが落ち着いたら隣（1 つ前の巻）の絵だけ読んでおく（払い始めてから読むと、届くまで枠の地が見える）
-    const idle = window.requestIdleCallback ?? ((f: () => void) => window.setTimeout(f, 1500));
-    idle(() => _loadAround(_scrollPos()));
+    // requestIdleCallback は Safari に無いことがある。型の上では必ずあるので、省略できる形の型で受けてから有無を見る
+    const preload = (): void => { _loadAround(_scrollPos()); };
+    const idle: Partial<Pick<Window, 'requestIdleCallback'>> = window;
+    if (idle.requestIdleCallback) idle.requestIdleCallback(preload);
+    else window.setTimeout(preload, 1500);
 }
 
 // 点を履歴の枚数だけ作る（履歴が変わったとき＝_rebuildHeroGallery だけ）。遡れる表紙が 1 枚なら出さない
@@ -595,8 +599,8 @@ function initHeroGallery(): void {
     const art = _heroEl.art();
     const track = _heroEl.track();
     if (!art || !track) return;
-    document.getElementById('idx-hero-older')?.addEventListener('click', () => _goHero(_currentPos() + 1));
-    document.getElementById('idx-hero-newer')?.addEventListener('click', () => _goHero(_currentPos() - 1));
+    document.getElementById('idx-hero-older')?.addEventListener('click', () => { _goHero(_currentPos() + 1); });
+    document.getElementById('idx-hero-newer')?.addEventListener('click', () => { _goHero(_currentPos() - 1); });
     document.getElementById('idx-hero-dots')?.addEventListener('click', (e) => {
         const b = (e.target as Element).closest<HTMLButtonElement>('button[data-pos]');
         if (b) _goHero(Number(b.dataset.pos));
@@ -670,7 +674,7 @@ function renderStory(reached: Set<string>, read: Set<string>): void {
     const area = document.getElementById('episodes-area');
     if (!area) return;
     area.textContent = '';
-    const storyStage = computeStoryStage(Array.from(read), _story as unknown as Parameters<typeof computeStoryStage>[1]);
+    const storyStage = computeStoryStage(Array.from(read), _story);
     const point = _resumePoint();
 
     for (const vol of _story) {
@@ -739,7 +743,7 @@ function _buildVolHead(vol: StoryVolume, hasAfterword: boolean, visibleEpsCount:
         pill.textContent = `全${visibleEpsCount}話`;
     } else if (hasVolPreview) {
         pill.classList.add('idx-vol-pill--notice');
-        pill.textContent = vol.preview!.text;
+        pill.textContent = required(vol.preview, `第${vol.volume}巻の preview`).text;
     } else {
         pill.textContent = '連載中';
     }
@@ -792,7 +796,7 @@ function _buildEpBlock(
         epEl.classList.add('idx-ep--preview');
         const notice = document.createElement('span');
         notice.className = 'idx-ep-notice';
-        notice.textContent = ep.preview!.text;
+        notice.textContent = required(ep.preview, `第${ep.id}話の preview`).text;
         chipsEl.appendChild(notice);
     } else {
         for (const sec of published) {
@@ -877,19 +881,19 @@ const percent = (ratio: number) => `${Math.round(ratio * 100)}%`;
 function _bmRow(o: { auto: boolean; name: string; loc: string; detail: string; href: string; ratio: number; go: () => void; del?: () => void }): HTMLElement {
     const tpl = document.getElementById('idx-bm-row-tpl') as HTMLTemplateElement;
     const row = (tpl.content.firstElementChild as HTMLElement).cloneNode(true) as HTMLElement;
-    const link = row.querySelector<HTMLAnchorElement>('.idx-bm-go')!;
+    const link = required(row.querySelector<HTMLAnchorElement>('.idx-bm-go'), '栞の行の .idx-bm-go');
     if (o.auto) {
         row.classList.add('idx-bm-slot--auto');
-        const icon = (document.getElementById('idx-bm-auto-icon-tpl') as HTMLTemplateElement).content.firstElementChild!.cloneNode(true);
+        const icon = required((document.getElementById('idx-bm-auto-icon-tpl') as HTMLTemplateElement).content.firstElementChild, '#idx-bm-auto-icon-tpl の中身').cloneNode(true);
         link.querySelector('svg')?.replaceWith(icon);
     }
     link.href = o.href;
     link.title = `${o.name}：${o.detail}`;
     link.setAttribute('aria-label', `${o.name}：${o.detail}`);
     link.addEventListener('click', o.go);
-    row.querySelector('.idx-bm-loc')!.textContent = o.loc;
-    (row.querySelector('.idx-bm-ratio') as HTMLMeterElement).value = o.ratio;
-    const del = row.querySelector<HTMLButtonElement>('.idx-bm-del')!;
+    required(row.querySelector('.idx-bm-loc'), '栞の行の .idx-bm-loc').textContent = o.loc;
+    required(row.querySelector<HTMLMeterElement>('.idx-bm-ratio'), '栞の行の .idx-bm-ratio').value = o.ratio;
+    const del = required(row.querySelector<HTMLButtonElement>('.idx-bm-del'), '栞の行の .idx-bm-del');
     const remove = o.del;
     if (!remove) {
         del.remove();
@@ -931,7 +935,7 @@ function renderBookmarks(): void {
             auto: true, name: 'オートセーブ', loc: posLabel(point.ep, point.sec),
             detail: `${locLabel(point.ep, point.sec)}（${percent(ratio)}）`,
             href: _resumeHref(point), ratio,
-            go: () => _writeResumeLanding(point),
+            go: () => { _writeResumeLanding(point); },
         }));
     }
 
@@ -941,7 +945,7 @@ function renderBookmarks(): void {
         const entry = bySlot.get(slot);
         if (!entry) {
             const row = (emptyTpl.content.firstElementChild as HTMLElement).cloneNode(true) as HTMLElement;
-            row.querySelector('.idx-sr-only')!.textContent = `栞 ${slot}：`;   // 見える文字は「空き」だけ（HTML）。読み上げはどのスロットかを足す
+            required(row.querySelector('.idx-sr-only'), '空き栞の行の .idx-sr-only').textContent = `栞 ${slot}：`;   // 見える文字は「空き」だけ（HTML）。読み上げはどのスロットかを足す
             container.appendChild(row);
             continue;
         }
@@ -950,7 +954,7 @@ function renderBookmarks(): void {
             auto: false, name: `栞 ${slot}`, loc: posLabel(ep, sec),
             detail: locLabel(ep, sec) + (scene === 0 ? '（タイトル画面）' : `（${percent(entry.ratio)}）`),
             href: withQuery(`contents/${pad(ep)}-${pad(sec)}.html`), ratio: scene === 0 ? 0 : entry.ratio,
-            go: () => storage.writePendingJump({ ep, sec, scene, ratio: entry.ratio }),
+            go: () => { storage.writePendingJump({ ep, sec, scene, ratio: entry.ratio }); },
             del: () => { storage.removeBookmark(entry.slot); refreshRecords(); },
         }));
     }
@@ -1028,7 +1032,7 @@ function renderPreview(): void {
 function initShare(): void {
     share.init();
     const btn = document.getElementById('idx-btn-share');
-    btn?.addEventListener('click', () => share.open(btn));
+    btn?.addEventListener('click', () => { share.open(btn); });
 }
 
 // ----- 変更履歴 -----

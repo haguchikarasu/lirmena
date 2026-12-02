@@ -107,12 +107,14 @@ export type SettingsCallbacks = {
     onReadingAnchorChange: () => void;
 };
 
+// init で受け手を渡されるまでは、どの知らせも何もしない
+const _noop = (): void => { /* 受け手が渡されていない */ };
 let _callbacks: SettingsCallbacks = {
-    onClearBookmarks: () => {},
-    onClearReached: () => {},
-    onClearRead: () => {},
-    onWritingModeChange: () => {},
-    onReadingAnchorChange: () => {},
+    onClearBookmarks: _noop,
+    onClearReached: _noop,
+    onClearRead: _noop,
+    onWritingModeChange: _noop,
+    onReadingAnchorChange: _noop,
 };
 
 // 設定を localStorage から復元し CSS 変数に反映し、設定シート（ui/settings-panel）を結線する。
@@ -129,9 +131,9 @@ export function init(callbacks: SettingsCallbacks): void {
         select: _selectOption,
         preset: applyPreset,
         reset: _reset,
-        clearBookmarks: () => _callbacks.onClearBookmarks(),
-        clearReached: () => _callbacks.onClearReached(),
-        clearRead: () => _callbacks.onClearRead(),
+        clearBookmarks: () => { _callbacks.onClearBookmarks(); },
+        clearReached: () => { _callbacks.onClearReached(); },
+        clearRead: () => { _callbacks.onClearRead(); },
         readingAnchor: () => _readingAnchor,
         // スライダーを動かしている間（input）その場で保存・反映し、マーカーと背景を動かす合図を送る
         setReadingAnchor: (percent) => {
