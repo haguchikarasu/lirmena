@@ -52,6 +52,7 @@ import { versionKind, type VersionKind } from './core/changelog';
 import { themeKeyForStage, themePath, type ThemeFile } from './core/theme';
 import { nextScheduledAt, formatScheduledAt } from './core/schedule';
 import * as recordHold from './core/record-hold';
+import { pointerMeansScroll, wheelMeansHorizontal } from './core/scroll-intent';
 import * as settingsPanel from './ui/settings-panel';
 import * as share from './ui/share';
 import { confirmDialog } from './ui/confirm';
@@ -636,12 +637,11 @@ function initHeroGallery(): void {
     // 行き先の点のまま残り、次の送りも古い行き先から測られる（src/keyscroll.ts と同じ）。
     // 横に動かす意図があるときだけ捨てる：指・ペンの pointerdown（マウスのクリックではスクロールしない）、touchstart、
     // 横の wheel（deltaX が勝つか Shift つき）。絵の上で縦にホイールを回しただけ・マウスで押しただけでは捨てない
+    // （判定は core/scroll-intent.ts の純関数。単体テストで見る）
     const forget = (): void => { _pending = null; };
-    track.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') forget(); }, { passive: true });
+    track.addEventListener('pointerdown', (e) => { if (pointerMeansScroll(e.pointerType)) forget(); }, { passive: true });
     track.addEventListener('touchstart', forget, { passive: true });
-    track.addEventListener('wheel', (e) => {
-        if (Math.abs(e.deltaX) > Math.abs(e.deltaY) || e.shiftKey) forget();
-    }, { passive: true });
+    track.addEventListener('wheel', (e) => { if (wheelMeansHorizontal(e)) forget(); }, { passive: true });
     art.addEventListener('dragstart', (e) => { e.preventDefault(); });
 }
 
