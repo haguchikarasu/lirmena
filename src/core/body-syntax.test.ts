@@ -57,10 +57,19 @@ describe('checkBodySyntax — 正しい本文は通す', () => {
 });
 
 describe('checkBodySyntax — タグの書き損じ', () => {
-    it('閉じ忘れ・@ の数の誤り・未知のタグは「読めない @@」', () => {
-        expect(checkBodySyntax('本文\n@@BG:a.avif@\n本文')).toEqual([expect.stringMatching(/^2 行目: タグとして読めない @@/)]);
-        expect(checkBodySyntax('@BG:a.avif@@')).toEqual([expect.stringMatching(/^1 行目: タグとして読めない @@/)]);
-        expect(checkBodySyntax('@@BGM:a.mp3@@')).toHaveLength(2); // 頭と尻の @@ がどちらも読めない
+    it('閉じ忘れ・@ の数の誤り・未知のタグは「読めない @@ か @BG」（同じ行は 1 件）', () => {
+        expect(checkBodySyntax('本文\n@@BG:a.avif@\n本文')).toEqual([expect.stringMatching(/^2 行目: タグとして読めない @@ か @BG/)]);
+        expect(checkBodySyntax('@BG:a.avif@@')).toEqual([expect.stringMatching(/^1 行目: タグとして読めない/)]);
+        expect(checkBodySyntax('@@BGM:a.mp3@@')).toHaveLength(1);
+    });
+
+    it('@ が 1 個ずつのタグ（@BG:a.avif@）・小文字の @bg も読めない', () => {
+        expect(checkBodySyntax('本文\n@BG:a.avif@')).toEqual([expect.stringMatching(/^2 行目: タグとして読めない/)]);
+        expect(checkBodySyntax('@bg:a.avif@')).toEqual([expect.stringMatching(/^1 行目: タグとして読めない/)]);
+    });
+
+    it('メールアドレスのような @ だけの文字は拾わない', () => {
+        expect(checkBodySyntax('連絡は a@example.jp まで')).toEqual([]);
     });
 
     it('ファイル名が空', () => {

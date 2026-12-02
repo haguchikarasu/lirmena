@@ -14,7 +14,7 @@
  * その逆になる＝変えるときは両方を見る）。
  *
  * checkBodySyntax が見るもの：
- *   - @@…@@ の形：@@BG@@ / @@BG:…@@ として読めない @@ が残っていないか（閉じ忘れ・@ の数の誤り・未知のタグ）
+ *   - @@…@@ の形：@@BG@@ / @@BG:…@@ として読めない @@ や @BG が残っていないか（閉じ忘れ・@ の数の誤り・未知のタグ）
  *   - @@BG:…@@ の第 1 トークン（ファイル名）が空でないか
  *   - シーンパラメータ：`キー=値` の形か、キーが xpos / ypos / dim だけか、同じキーが 2 回無いか、
  *     値が半角のパーセント表記（位置は軸の合うキーワードも可）か。範囲外（120% など）は要件どおりクランプされるので通す
@@ -141,9 +141,12 @@ export function checkBodySyntax(text: string): string[] {
     }
     body += src.slice(last);
 
-    // @@ の形：タグとして読めなかった @@ が残っている
-    for (const m of body.matchAll(/@@/g)) {
-        errors.push(`${_lineAt(body, m.index ?? 0)} 行目: タグとして読めない @@ がある（閉じ忘れ・@ の数・未知のタグ）`);
+    // タグの形：タグとして読めなかった @@ か @BG が残っている（@BG:a.avif@ のように @ が 1 個ずつでも、parser は
+    // タグと読まずに本文へ文字のまま出す）。同じ行に何個あっても 1 件にまとめる
+    const badLines = new Set<number>();
+    for (const m of body.matchAll(/@@|@BG/gi)) badLines.add(_lineAt(body, m.index ?? 0));
+    for (const line of badLines) {
+        errors.push(`${line} 行目: タグとして読めない @@ か @BG がある（閉じ忘れ・@ の数・未知のタグ）`);
     }
 
     // 全角の ｜ で書いたルビ。報告したら空白に置き換え、下の「単独の 《 》」で同じ箇所を二重に出さない
