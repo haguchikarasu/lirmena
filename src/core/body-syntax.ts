@@ -1,0 +1,165 @@
+/*
+ * body-syntax.ts
+ * 責務: 本文テキスト（sec の本文・あとがき）の記法の書き損じを見つける純関数群。
+ *       parser.ts は記法の誤り（不正な値・未知のキー・閉じていないルビ）を黙って既定値やリテラルに戻すので、
+ *       公開する本文については build でここが止める（story-integrity の (s)(t)(u) から呼ばれる）。
+ * export: bgImageFiles(text: string): string[]   — @@BG:ファイル名…@@ のファイル名（スタブを除く・出現順・重複あり）
+ *         hasStubTag(text: string): boolean      — 制作用のスタブタグ @@BG:stub=…@@ を含むか
+ *         checkBodySyntax(text: string): string[] — 記法の書き損じ（行番号つきの人間可読な文の配列。空なら問題なし）
+ * 依存: なし（document・fs に触らない。core 層）
+ *
+ * 規則の正典は要件 05-1（背景遷移タグ・シーンパラメータ）・05-2（ルビ）・05-3（縦中横）・05-5（傍点）。
+ * タグとルビの切り出しは parser.ts と同じ正規表現を使う（parser.ts は prod・draft・エディタの 3 者で
+ * バイト一致を見ているので、ここから import せず写す。写しが食い違うと「parser は読めるのにここが落とす」か
+ * その逆になる＝変えるときは両方を見る）。
+ *
+ * checkBodySyntax が見るもの：
+ *   - @@…@@ の形：@@BG@@ / @@BG:…@@ として読めない @@ が残っていないか（閉じ忘れ・@ の数の誤り・未知のタグ）
+ *   - @@BG:…@@ の第 1 トークン（ファイル名）が空でないか
+ *   - シーンパラメータ：`キー=値` の形か、キーが xpos / ypos / dim だけか、同じキーが 2 回無いか、
+ *     値が半角のパーセント表記（位置は軸の合うキーワードも可）か。範囲外（120% など）は要件どおりクランプされるので通す
+ *   - 先頭行が【スタブ】（エディタの未執筆の目印）でないか
+ *   - ルビと縦中横の記号が対になっているか：parser がリテラルに戻す単独の | ^ が残っていないか（読みの閉じ忘れ
+ *     |漢字《かんじ も、ここで | が単独になって見つかる）、縦中横 ^…^ が行をまたいでいないか（はぐれた ^ が偶数個あると
+ *     対に見えてしまうため。縦中横は 2〜3 桁の数字用＝要件 05-3）、全角の ｜ でルビを書いていないか（全角はルビにならない）。
+ *     単独の 《 》 は書き損じにしない（要件 05-5 が「本文中のリテラル文字として表示」と定めている）
+ */
+
+// parser.ts の tagRe と同じ（第 1 グループ＝タグの中身。@@BG@@ なら undefined）
+const TAG_RE = /@@BG(?::([^@]+))?@@/g;
+// parser.ts の tokenize と同じ並び。最後の [|^《》] が「単独の記号」＝リテラルに戻る書き損じ
+const TOKEN_RE = /\|([^《\n]+)《([^》\n]+)》|《《([^》\n]+)》》|\^([^^]+)\^|\n\n|\n|[^|^《》\n]+|[|^《》]/g;
+
+const STUB_PREFIX = 'stub=';
+const POSITION_KEYWORDS: Readonly<Record<string, readonly string[]>> = {
+    xpos: ['left', 'right'],
+    ypos: ['top', 'bottom'],
+    dim: [],
+};
+const PERCENT_RE = /^-?\d+(?:\.\d+)?%$/;
+
+// 改行を \n にそろえる（parser.ts と同じ）
+function _normalize(text: string): string {
+    return text.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+}
+
+// index の位置が何行目か（1 始まり）
+function _lineAt(src: string, index: number): number {
+    let line = 1;
+    for (let i = 0; i < index && i < src.length; i++) {
+        if (src.charCodeAt(i) === 10) line++;
+    }
+    return line;
+}
+
+// タグの中身（@@BG: と @@ の間）の第 1 トークン＝ファイル名を返す。@@BG@@ なら null
+function _tagFile(inner: string | undefined): string | null {
+    if (inner === undefined) return null;
+    return inner.split(':')[0];
+}
+
+// @@BG:ファイル名…@@ のファイル名を出現順に返す（スタブ・@@BG@@・空のファイル名は除く）。
+// bgImageFiles(text: string): string[]
+export function bgImageFiles(text: string): string[] {
+    const files: string[] = [];
+    for (const m of _normalize(text).matchAll(TAG_RE)) {
+        const file = _tagFile(m[1]);
+        if (file === null || file.length === 0 || file.startsWith(STUB_PREFIX)) continue;
+        files.push(file);
+    }
+    return files;
+}
+
+// 制作用のスタブタグ（@@BG:stub=ラベル@@）を含むか。
+// hasStubTag(text: string): boolean
+export function hasStubTag(text: string): boolean {
+    for (const m of _normalize(text).matchAll(TAG_RE)) {
+        const file = _tagFile(m[1]);
+        if (file !== null && file.startsWith(STUB_PREFIX)) return true;
+    }
+    return false;
+}
+
+// シーンパラメータ 1 個の値の形を見る。正しければ null、誤りなら理由
+function _checkParamValue(key: string, value: string): string | null {
+    const v = value.trim();
+    const keywords = POSITION_KEYWORDS[key];
+    if (keywords.includes(v)) return null;
+    if (PERCENT_RE.test(v)) return null;
+    const allowed = keywords.length === 0 ? 'パーセント表記（例 35%）' : `パーセント表記（例 70%）か ${keywords.join(' / ')}`;
+    let hint = '';
+    if (/[０-９％．]/.test(v)) hint = '。全角の数字・％は使えない';
+    else if (/^-?\d+(?:\.\d+)?$/.test(v)) hint = '。% の書き忘れ';
+    return `${key}=${value} は不正（${allowed}のみ${hint}）`;
+}
+
+// 本文の記法の書き損じを返す。各文は「N 行目: …」で始まる。
+// checkBodySyntax(text: string): string[]
+export function checkBodySyntax(text: string): string[] {
+    const src = _normalize(text);
+    const errors: string[] = [];
+
+    // 先頭行の【スタブ】
+    if (src.split('\n', 1)[0].startsWith('【スタブ】')) {
+        errors.push('1 行目: 先頭行が【スタブ】（未執筆の目印）のまま');
+    }
+
+    // タグ：中身を見て、本文から同じ長さの空白に置き換える（位置＝行番号を保つため）
+    let body = '';
+    let last = 0;
+    for (const m of src.matchAll(TAG_RE)) {
+        const at = m.index ?? 0;
+        const line = _lineAt(src, at);
+        body += src.slice(last, at) + m[0].replace(/[^\n]/g, ' ');
+        last = at + m[0].length;
+        if (m[1] === undefined) continue; // @@BG@@（黒背景）はパラメータを取らない
+        const tokens = m[1].split(':');
+        if (tokens[0].length === 0) {
+            errors.push(`${line} 行目: ${m[0]} のファイル名が空`);
+            continue;
+        }
+        const seen = new Set<string>();
+        for (const token of tokens.slice(1)) {
+            const eq = token.indexOf('=');
+            const key = eq <= 0 ? '' : token.slice(0, eq).trim();
+            if (eq <= 0) {
+                errors.push(`${line} 行目: ${m[0]} の「${token}」は キー=値 の形でない`);
+                continue;
+            }
+            if (!Object.prototype.hasOwnProperty.call(POSITION_KEYWORDS, key)) {
+                errors.push(`${line} 行目: ${m[0]} の ${key} は未知のキー（xpos / ypos / dim のみ）`);
+                continue;
+            }
+            if (seen.has(key)) {
+                errors.push(`${line} 行目: ${m[0]} で ${key} が 2 回書かれている`);
+                continue;
+            }
+            seen.add(key);
+            const reason = _checkParamValue(key, token.slice(eq + 1));
+            if (reason !== null) errors.push(`${line} 行目: ${m[0]} の ${reason}`);
+        }
+    }
+    body += src.slice(last);
+
+    // @@ の形：タグとして読めなかった @@ が残っている
+    for (const m of body.matchAll(/@@/g)) {
+        errors.push(`${_lineAt(body, m.index ?? 0)} 行目: タグとして読めない @@ がある（閉じ忘れ・@ の数・未知のタグ）`);
+    }
+
+    // 全角の ｜ で書いたルビ。報告したら空白に置き換え、下の「単独の 《 》」で同じ箇所を二重に出さない
+    const rubyBody = body.replace(/｜[^《\n]+《[^》\n]+》/g, (s, at: number) => {
+        errors.push(`${_lineAt(body, at)} 行目: 全角の ｜ はルビにならない（半角の | を使う）: ${s}`);
+        return ' '.repeat(s.length);
+    });
+    // ルビ・縦中横：単独の | ^ は parser がリテラルに戻す＝書き損じ。単独の 《 》 は要件 05-5 でリテラル表示が正規なので見ない
+    for (const m of rubyBody.matchAll(TOKEN_RE)) {
+        const at = m.index ?? 0;
+        if (m[0] === '|' || m[0] === '^') {
+            errors.push(`${_lineAt(rubyBody, at)} 行目: 対になっていない ${m[0]}（ルビ |基《よみ》・縦中横 ^…^ の書き損じ）`);
+        } else if (m[4] !== undefined && m[4].includes('\n')) {
+            errors.push(`${_lineAt(rubyBody, at)} 行目: 縦中横 ^…^ が行をまたいでいる（^ の書き損じ）`);
+        }
+    }
+
+    return errors;
+}

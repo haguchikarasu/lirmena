@@ -13,6 +13,7 @@ import type { StoryData } from './src/types'
 //   build/serve 両方で自動生成する（手書きシェルは廃止）。生成物 contents/ は .gitignore（触らない＝雛形と
 //   プラグインだけを追跡する）。
 // - 生成前に story.json の整合（と characters.json との整合＝(o)）を story-integrity.ts の純関数で検査し、違反があれば throw して build を止める。
+//   build と preview では本文の検査（(r)〜(u)：公開済みの本文と画像の実在・記法・スタブタグ）も足す。dev では走らせない。
 //   dev サーバだけは止めずに警告を出し、直して保存したら復帰する（pages() のコメント）。
 // - 生成 HTML は Vite の MPA 入力として登録され、各ページの <script src="/src/{main,title}.ts"> を
 //   解決し、そこが import する CSS 込みでバンドルする。<script>/<link> は Vite が base 付き・ハッシュ名へ自動書換。
@@ -92,7 +93,9 @@ function readCharacters(root: string): unknown {
 // 生成パス配列を返す。生成範囲：各 vol 各 ep について title(sec=0) 1本 ＋ sections 配列分の reader、
 // vol.afterword.published=true のときはさらに vol[XX]-afterword.html。published 無関係で HTML は全生成
 // （旧手書きシェルと一致）。
-function generatePages(root: string): string[] {
+// checkBodies：本文の検査（story-integrity の (r)〜(u)＝本文・画像の実在・記法・スタブ）も走らせるか。
+// build と preview だけ true にする（dev では下書きの途中のスタブや書きかけの記法で止めない。作者の決定 2026-12-02）。
+function generatePages(root: string, checkBodies = false): string[] {
   const story = JSON.parse(
     readFileSync(resolve(root, 'public/story.json'), 'utf-8'),
   ) as StoryData
@@ -106,6 +109,16 @@ function generatePages(root: string): string[] {
     // 人物の画像（(o)）。path は public からの相対（規約は src/core/chara.ts が持つ）
     charaFileExists: (path) => existsSync(resolve(root, 'public', path)),
     characters: readCharacters(root),
+    // 本文（(r)〜(u)）。path は public からの相対。読めなければ null（無い扱い）
+    bodies: checkBodies
+      ? {
+          readText: (path) => {
+            const f = resolve(root, 'public', path)
+            return existsSync(f) ? readFileSync(f, 'utf-8') : null
+          },
+          fileExists: (path) => existsSync(resolve(root, 'public', path)),
+        }
+      : undefined,
   })
   if (errors.length > 0) {
     throw new Error(`story.json / characters.json 整合違反:\n  - ${errors.join('\n  - ')}`)
@@ -171,7 +184,7 @@ function pages(root: string): Plugin {
           startupError = e instanceof Error ? e : new Error(String(e))
         }
       } else {
-        pagePaths = generatePages(root)
+        pagePaths = generatePages(root, true)
       }
       // 静的なページ（目次・資料ページ 3 枚）はここに直書きする。この input は丸ごと上書きなので、足し忘れたページはビルドされない
       // （dev は root の HTML をそのまま配信するので気づけない＝preview / 本番だけ 404 になる）

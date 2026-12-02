@@ -25,8 +25,10 @@
  *   エディタ/ui/shared/stub.ts）や story.json の仮置き ep とは別物。
  *
  * 出る環境: draft プレビュー 5173 ／ 本番 dev 5174 ／ エディタのプレビュー欄 5180。
- *   出ない環境（黒背景＋コンソールに 404）: vite preview 4173/4174 ／ GitHub Pages。公開時の備えは置かない
- *   （差し替え前提のアタリなので、公開前の確認で気づける）。
+ *   出ない環境（黒背景＋コンソールに 404）: vite preview 4173/4174 ／ GitHub Pages。
+ *   公開の備え（2026-12-02〜）：build と preview（CI を含む）では、story-integrity の (u) が story.json に載っている
+ *   全本文（公開済みかどうかを問わない）のスタブタグを見つけて止める。スタブは dev でだけ使い、main の public/ には置かない
+ *   （作者の決定。2026-10-03 の「公開時の備えは置かない」を上書きした）。draft（4173）の build と preview も同じく止まる。
  *
  * SVG の作り:
  *   - ルートは width/height="100%" で viewBox を付けない＝固有の寸法も縦横比も持たない画像になり、

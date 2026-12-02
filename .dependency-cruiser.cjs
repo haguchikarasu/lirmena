@@ -146,7 +146,8 @@ module.exports = {
     // story-integrity → core/theme は巻の素材の規約（置き場所とファイル名）を二重管理しないための 1 本（検査 (q)）。
     // story-integrity → core/preview は「予告が実効的に有効か」を目次と同じ関数で判定するための 1 本（(e)(k)(k')(l)）。
     // story-integrity → core/chara は人物の画像の規約を二重管理しないための 1 本（(o) の画像の実在検査）。
-    { from: { path: '(^|/)src/story-integrity\\.ts$' }, to: { path: '(^|/)src/core/(theme|preview|chara)\\.ts$' } },
+    // story-integrity → core/body-syntax は本文の記法の検査（(s)(t)(u)）を build の出口で呼ぶための 1 本。
+    { from: { path: '(^|/)src/story-integrity\\.ts$' }, to: { path: '(^|/)src/core/(theme|preview|chara|body-syntax)\\.ts$' } },
   ],
   allowedSeverity: 'error',
   options: {

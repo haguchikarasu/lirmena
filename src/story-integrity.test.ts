@@ -632,3 +632,122 @@ describe('validateStory — 純関数の非破壊性', () => {
         expect(story).toEqual(snapshot);
     });
 });
+
+describe('validateStoryFiles — (r)〜(u) 本文（build のときだけ注入される）', () => {
+    // 本文と画像を、public からの相対パス → 中身 の表で渡す（無いパスは null／存在しない）
+    const run = (story: StoryData, texts: Record<string, string>, images: string[] = []): string[] =>
+        validateStoryFiles(story, {
+            afterwordTxtExists: () => true,
+            themeFileExists: () => true,
+            charaFileExists: () => true,
+            characters: _charactersFor(story),
+            bodies: {
+                readText: p => (p in texts ? texts[p] : null),
+                fileExists: p => images.includes(p),
+            },
+        }).filter(e => /^\((r|s|t|u)\)/.test(e));
+    // _baseStory の公開済み sec 4 本の本文（正しい・画像なし）
+    const okTexts = (): Record<string, string> => ({
+        'vol01/ep01/txt/01-01.txt': '本文',
+        'vol01/ep02/txt/02-01.txt': '本文',
+        'vol02/ep03/txt/03-01.txt': '本文',
+        'vol02/ep04/txt/04-01.txt': '本文',
+    });
+
+    it('bodies を渡さなければ (r)〜(u) は見ない（dev の経路）', () => {
+        const story = _baseStory();
+        const errors = validateStoryFiles(story, {
+            afterwordTxtExists: () => true, themeFileExists: () => true, charaFileExists: () => true,
+            characters: _charactersFor(story),
+        });
+        expect(errors.filter(e => /^\((r|s|t|u)\)/.test(e))).toEqual([]);
+    });
+
+    it('正しい本文と画像が揃っていれば 0 件', () => {
+        const texts = okTexts();
+        texts['vol01/ep01/txt/01-01.txt'] = '@@BG:a.avif:dim=30%@@\n|基《もと》';
+        expect(run(_baseStory(), texts, ['vol01/ep01/img/a.avif'])).toEqual([]);
+    });
+
+    it('(r) 公開済みの sec の本文が無い', () => {
+        const texts = okTexts();
+        delete texts['vol02/ep03/txt/03-01.txt'];
+        expect(run(_baseStory(), texts)).toEqual([expect.stringMatching(/^\(r\) vol2 ep3 sec1: .*vol02\/ep03\/txt\/03-01\.txt/)]);
+    });
+
+    it('(r) 未公開の sec の本文は無くてよい', () => {
+        const story = _baseStory();
+        story[1].episodes[1].sections.push({ id: 2, published: false });
+        expect(run(story, okTexts())).toEqual([]);
+    });
+
+    it('(s) 公開済みの sec の画像が ep/img/ に無い（同じ画像を何度書いても 1 件）', () => {
+        const texts = okTexts();
+        texts['vol01/ep02/txt/02-01.txt'] = '@@BG:x.avif@@\n本文\n@@BG:x.avif@@';
+        expect(run(_baseStory(), texts)).toEqual([expect.stringMatching(/^\(s\) vol1 ep2 sec1: .*public\/vol01\/ep02\/img\/x\.avif/)]);
+    });
+
+    it('(s) 未公開の sec の画像は見ない', () => {
+        const story = _baseStory();
+        story[0].episodes[0].sections.push({ id: 2, published: false });
+        const texts = { ...okTexts(), 'vol01/ep01/txt/01-02.txt': '@@BG:none.avif@@' };
+        expect(run(story, texts)).toEqual([]);
+    });
+
+    it('(s)(t) 公開済みのあとがきは vol 直下の画像と記法を見る。未公開のあとがきは見ない', () => {
+        const story = _baseStory();
+        story[0].afterword = { published: true };
+        const texts = {
+            ...okTexts(),
+            'vol01/vol01-afterword.txt': '@@BG:aw.avif@@\n@@BG:aw.avif:dim=5@@',
+            'vol02/vol02-afterword.txt': '@@BG:none.avif@@\n《',
+        };
+        expect(run(story, texts, ['vol01/aw.avif'])).toEqual([expect.stringMatching(/^\(t\) vol1 あとがき（public\/vol01\/vol01-afterword\.txt）2 行目: .*% の書き忘れ/)]);
+        expect(run(story, texts, [])).toEqual([
+            expect.stringMatching(/^\(s\) vol1 あとがき: .*public\/vol01\/aw\.avif/),
+            expect.stringMatching(/^\(t\) vol1 あとがき/),
+        ]);
+    });
+
+    it('(t) 公開済みの sec の記法の書き損じ。未公開の sec は見ない', () => {
+        const story = _baseStory();
+        story[0].episodes[0].sections.push({ id: 2, published: false });
+        const texts = { ...okTexts(), 'vol01/ep01/txt/01-01.txt': '本文\n@@BG:a.avif:pos=1%@@', 'vol01/ep01/txt/01-02.txt': '【スタブ】' };
+        expect(run(story, texts, ['vol01/ep01/img/a.avif'])).toEqual([expect.stringMatching(/^\(t\) vol1 ep1 sec1（public\/vol01\/ep01\/txt\/01-01\.txt）2 行目: .*pos は未知のキー/)]);
+    });
+
+    it('(u) スタブタグは公開済みかどうかを問わず、sec とあとがきの全本文で止める', () => {
+        const story = _baseStory();
+        story[1].episodes[1].sections.push({ id: 2, published: false });
+        const texts = {
+            ...okTexts(),
+            'vol02/ep04/txt/04-02.txt': '@@BG:stub=森@@',
+            'vol02/vol02-afterword.txt': '@@BG:stub=1@@',
+        };
+        expect(run(story, texts)).toEqual([
+            expect.stringMatching(/^\(u\) vol2 ep4 sec2: .*vol02\/ep04\/txt\/04-02\.txt/),
+            expect.stringMatching(/^\(u\) vol2 あとがき: /),
+        ]);
+    });
+
+    it('(u) のスタブは (s) の「画像が無い」には数えない', () => {
+        const texts = { ...okTexts(), 'vol01/ep01/txt/01-01.txt': '@@BG:stub=1@@' };
+        expect(run(_baseStory(), texts)).toEqual([expect.stringMatching(/^\(u\) vol1 ep1 sec1/)]);
+    });
+
+    it('public/ の本文と画像は (r)〜(u) を満たす（実データ回帰）', () => {
+        const story = _loadRealStory();
+        const pub = resolve(__dirname, '../public');
+        const errors = validateStoryFiles(story, {
+            afterwordTxtExists: () => true,
+            themeFileExists: () => true,
+            charaFileExists: () => true,
+            characters: _charactersFor(story),
+            bodies: {
+                readText: p => (existsSync(resolve(pub, p)) ? readFileSync(resolve(pub, p), 'utf-8') : null),
+                fileExists: p => existsSync(resolve(pub, p)),
+            },
+        }).filter(e => /^\((r|s|t|u)\)/.test(e));
+        expect(errors, `違反: ${errors.join(' / ')}`).toEqual([]);
+    });
+});

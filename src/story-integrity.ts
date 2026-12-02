@@ -1,12 +1,13 @@
 /*
  * story-integrity.ts
  * 責務: story.json の整合を検査する純関数群。build 時（vite.config.ts の pages() プラグイン。
- *       config() フックなので build / dev / preview の全経路でブロッキング）と
+ *       config() フックなので build / dev / preview の全経路で走る。build と preview は違反で止め、dev は止めずに表示する）と
  *       test 時（src/story-integrity.test.ts）で同じ関数を共有する。
  * export: validateStory(story: StoryData): string[]     — 純データ検査 (a)〜(h) + (j)(k)(k')(l)(m)(n)(p)
- *         validateStoryFiles(story, opts): string[]    — (i)(o)(q) を含む合成版（fs 実在と characters.json の中身を opts で注入）
+ *         validateStoryFiles(story, opts): string[]    — (i)(o)(q)(r)〜(u) を含む合成版（fs 実在・characters.json の中身・本文の読み込みを opts で注入）
  * 依存: 型（StoryData / Volume / PreviewSpec）と volumes.ts の MAX_STORY_STAGE（(m) で参照）、
- *       core/theme.ts の素材の規約（(q) で参照）、core/chara.ts の人物の画像の規約（(o) で参照）、core/preview.ts の「実効的に preview が有効か」（(e)(k)(k')(l)。目次と共有）のみ。
+ *       core/theme.ts の素材の規約（(q) で参照）、core/chara.ts の人物の画像の規約（(o) で参照）、core/preview.ts の「実効的に preview が有効か」（(e)(k)(k')(l)。目次と共有）、
+ *       core/body-syntax.ts の本文の記法の検査（(s)(t)(u)）のみ。
  *       fs / DOM / localStorage 非依存。純関数（引数を破壊しない）。
  *
  * 検査項目：
@@ -62,8 +63,19 @@
  *       public/vol[XX]/theme/ の 3 ファイル（core/theme.ts の THEME_FILES）が揃っている。最終巻の
  *       afterword.published=true（＝物語完結の stage に到達できる）なら public/final/theme/ の 3 ファイルも
  *       揃っている。規約で引くので story.json の書き損じでは見つからず、ここが唯一の関門になる
+ *   (r)〜(u) 本文（validateStoryFiles のみ。opts.bodies で本文の読み込みと画像の実在判定を注入。**build のときだけ**
+ *       注入され、dev では走らない＝下書きの途中で dev サーバを止めない。opts.bodies が無ければ (r)〜(u) は見ない）：
+ *   (r) 公開済みの各 sec の本文 public/vol[XX]/ep[YY]/txt/[YY]-[SS].txt が実在する
+ *   (s) 公開済みの sec の本文と、公開済みのあとがき（afterword.published=true の巻の vol[XX]-afterword.txt）の
+ *       @@BG:ファイル名@@ が指す画像が実在する。置き場は sec＝public/vol[XX]/ep[YY]/img/、あとがき＝public/vol[XX]/ 直下
+ *       （要件 05-1）。未公開の本文は予約公開待ちで画像が揃っていないことがあるので見ない
+ *   (t) (s) と同じ本文の記法の書き損じ（core/body-syntax.ts の checkBodySyntax：@@…@@ の形・シーンパラメータの
+ *       キーと値・重複キー・先頭行の【スタブ】・ルビ／傍点／縦中横の対）。parser.ts は書き損じを黙って既定値や
+ *       リテラルに戻すので、公開する本文はここで止める
+ *   (u) story.json に載っている**全本文**（sec とあとがき。公開済みかどうかを問わない）に制作用のスタブタグ
+ *       @@BG:stub=…@@ が無い（スタブは dev でだけ使い、main の public/ には置かない運用。作者の決定 2026-12-02）
  *
- * 返り値：空配列なら整合。違反があれば人間可読なメッセージの配列（先頭に "(a)".."(o)" のタグ）。
+ * 返り値：空配列なら整合。違反があれば人間可読なメッセージの配列（先頭に "(a)".."(u)" のタグ）。
  * 呼び出し側の運用：pages() プラグインは非空なら throw、テストは expect(errors).toEqual([]) 等。
  *
  * (q) が素材の実在を見てよいのは、対象を「その素材を表示しうるもの（公開済み sec を持つ巻・到達できる完結）」に
@@ -76,6 +88,7 @@ import { MAX_STORY_STAGE } from './volumes';
 import { THEME_FILES, themeDir, type ThemeKey } from './core/theme';
 import { charaPath, faceImage } from './core/chara';
 import { hasEffectivePreview } from './core/preview';
+import { bgImageFiles, checkBodySyntax, hasStubTag } from './core/body-syntax';
 
 // preview フィールドの形式検査 (j)。null/配列/{}/text 型不一致を弾く。
 // **空文字（"" や空白のみ）は valid**：「preview 無し」と同義扱いにするため（事前配置テンプレ用途で
@@ -445,7 +458,48 @@ function _checkCharacters(story: StoryData, characters: unknown, exists: (path: 
     }
 }
 
-// (a)〜(q) の完全検査（ファイル実在検査と characters.json との整合を含む）。
+// (r)〜(u) — 本文の実在・画像の実在・記法・スタブ。path は public からの相対
+// （sec＝"vol01/ep01/txt/01-01.txt"、あとがき＝"vol01/vol01-afterword.txt"、画像＝"vol01/ep01/img/a.avif"・"vol01/a.avif"）。
+// readText は無ければ null を返す。
+// _checkBodies(story: StoryData, bodies: BodyAccess, errors: string[]): void
+type BodyAccess = { readText: (path: string) => string | null; fileExists: (path: string) => boolean };
+function _checkBodies(story: StoryData, bodies: BodyAccess, errors: string[]): void {
+    const pad = (n: number): string => String(n).padStart(2, '0');
+    // 公開済みの本文の (s)(t)。label はメッセージの頭、imgDir は画像の置き場（末尾 / つき）
+    const checkPublished = (label: string, path: string, text: string, imgDir: string): void => {
+        for (const file of new Set(bgImageFiles(text))) {
+            if (!bodies.fileExists(`${imgDir}${file}`)) {
+                errors.push(`(s) ${label}: @@BG:${file}@@ の画像 public/${imgDir}${file} が無い`);
+            }
+        }
+        for (const e of checkBodySyntax(text)) errors.push(`(t) ${label}（public/${path}）${e}`);
+    };
+    for (const vol of story) {
+        const v = pad(vol.volume);
+        for (const ep of vol.episodes) {
+            for (const sec of ep.sections) {
+                const path = `vol${v}/ep${pad(ep.id)}/txt/${pad(ep.id)}-${pad(sec.id)}.txt`;
+                const label = `vol${vol.volume} ep${ep.id} sec${sec.id}`;
+                const text = bodies.readText(path);
+                if (text === null) {
+                    if (sec.published) errors.push(`(r) ${label}: 公開済みなのに本文 public/${path} が無い`);
+                    continue;
+                }
+                if (hasStubTag(text)) errors.push(`(u) ${label}: 本文 public/${path} にスタブタグ @@BG:stub=…@@ が残っている`);
+                if (sec.published) checkPublished(label, path, text, `vol${v}/ep${pad(ep.id)}/img/`);
+            }
+        }
+        // あとがき：公開済みでなくても置いてあればスタブだけは見る（無いことは (i) が見る）
+        const path = `vol${v}/vol${v}-afterword.txt`;
+        const text = bodies.readText(path);
+        if (text === null) continue;
+        const label = `vol${vol.volume} あとがき`;
+        if (hasStubTag(text)) errors.push(`(u) ${label}: 本文 public/${path} にスタブタグ @@BG:stub=…@@ が残っている`);
+        if (vol.afterword?.published === true) checkPublished(label, path, text, `vol${v}/`);
+    }
+}
+
+// (a)〜(u) の完全検査（ファイル実在検査と characters.json との整合、本文の検査を含む）。
 // fs 依存は呼び出し側に閉じ込める（exists 関数と読み込み済みの characters を注入する）。
 // themeFileExists・charaFileExists は public からの相対パス（例 "vol01/theme/logo.webp"・"chara/vol1_リッカ.avif"）を受ける。
 // validateStoryFiles(story, opts): string[]
@@ -456,11 +510,14 @@ export function validateStoryFiles(
         themeFileExists: (path: string) => boolean;
         charaFileExists: (path: string) => boolean;
         characters: unknown;
+        // (r)〜(u) の本文の読み込みと画像の実在判定。build のときだけ渡す（dev では渡さない＝走らない）
+        bodies?: BodyAccess;
     }
 ): string[] {
     const errors = validateStory(story);
     _checkCharacters(story, opts.characters, opts.charaFileExists, errors);
     _checkThemeFiles(story, opts.themeFileExists, errors);
+    if (opts.bodies !== undefined) _checkBodies(story, opts.bodies, errors);
 
     for (const vol of story) {
         const volStr = String(vol.volume).padStart(2, '0');
