@@ -11,7 +11,7 @@
 import { test, expect } from './_fixtures';
 import type { Page } from '@playwright/test';
 
-const stubClipboard = (page: Page, ok: boolean): Promise<void> => page.addInitScript((succeed) => {
+const stubClipboard = (page: Page, ok: boolean): Promise<unknown> => page.addInitScript((succeed) => {
     const w = window as unknown as { __copied: string[] };
     w.__copied = [];
     Object.defineProperty(navigator, 'clipboard', {

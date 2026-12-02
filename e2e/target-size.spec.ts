@@ -230,7 +230,7 @@ for (const env of [PC, PHONE]) {
                     expect(s.w, `札 ${i} の横`).toBeGreaterThanOrEqual(w - W_TOL);
                 }
                 // 隣の札の中心は隣の札のまま
-                const neighbours = await labels.evaluateAll((els) => els.map((el, i) => {
+                const neighbours = await labels.evaluateAll((els) => els.map((_el, i) => {
                     const o = els[i + 1];
                     if (!o) return true;
                     const r = o.getBoundingClientRect();
@@ -284,7 +284,7 @@ for (const env of [PC, PHONE, LANDSCAPE]) {
                 }
 
                 // 隣の札の中心は隣の札のまま
-                const neighbours = await labels.evaluateAll((els) => els.map((el, i) => {
+                const neighbours = await labels.evaluateAll((els) => els.map((_el, i) => {
                     const o = els[i + 1];
                     if (!o) return true;
                     const r = o.getBoundingClientRect();

@@ -34,7 +34,9 @@ const openTitle = async (page: Page, file: string) => {
  * 押し方を指定した click を 1 回送り、サイトが受けたか（preventDefault したか）を返す。
  * サイトのハンドラ（リンク自身）が走った後、window で結果を読んでから既定の動きを止める＝ページは移らず、新しいタブも開かない。
  */
-const siteHandles = (a: Locator, init: MouseEventInit) => a.evaluate((el, init) => new Promise<boolean>((res) => {
+// 押し方は使う項目だけの型にする（MouseEventInit のままだと view: Window を含み、evaluate の引数の型の展開が深くなりすぎて tsc が止まる）
+type ClickInit = Pick<MouseEventInit, 'ctrlKey' | 'metaKey' | 'shiftKey' | 'altKey' | 'button'>;
+const siteHandles = (a: Locator, init: ClickInit) => a.evaluate((el, init) => new Promise<boolean>((res) => {
     window.addEventListener('click', (e) => { res(e.defaultPrevented); e.preventDefault(); }, { once: true });
     el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init }));
 }), init);
@@ -142,7 +144,7 @@ test.describe('タイトルページのリンク', () => {
         await expect(prev).not.toHaveAttribute('aria-disabled');
 
         // 印は click の直後に同じ evaluate の中で読む（ふつうのクリックはすぐにページが移るので、後からは読めない）
-        const clickAndReadPending = (init: MouseEventInit) => prev.evaluate((el, init) => new Promise<[boolean, string | null]>((res) => {
+        const clickAndReadPending = (init: ClickInit) => prev.evaluate((el, init) => new Promise<[boolean, string | null]>((res) => {
             window.addEventListener('click', (e) => { res([e.defaultPrevented, localStorage.getItem('pendingScrollEnd')]); e.preventDefault(); }, { once: true });
             el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, button: 0, ...init }));
         }), init);

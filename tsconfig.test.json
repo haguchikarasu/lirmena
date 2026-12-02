@@ -1,0 +1,9 @@
+// テストのコード（*.test.ts・e2e/）と各 config の型検査（plan 2026-12-02 の 2-1）。
+// tsconfig.json は src の本体だけを見る（build の tsc が使う）。こちらは本体も含めて全部を、Node の型を足して見る。
+// `npm run typecheck` が両方を回し、CI（npm run check）で公開を止める。
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": { "types": ["node"] },
+  "include": ["src", "e2e", "playwright.config.ts", "playwright.verify.config.ts", "vite.config.ts", "vitest.config.ts"],
+  "exclude": []
+}

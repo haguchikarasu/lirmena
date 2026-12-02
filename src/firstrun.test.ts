@@ -15,7 +15,7 @@ import { init } from './firstrun';
 import * as settings from './settings';
 import { installDialogStub } from './test-support/dialog-stub';
 
-const SETTINGS_NOOP = { onClearBookmarks: () => {}, onClearReached: () => {}, onClearRead: () => {}, onWritingModeChange: () => {} };
+const SETTINGS_NOOP = { onClearBookmarks: () => {}, onClearReached: () => {}, onClearRead: () => {}, onWritingModeChange: () => {}, onReadingAnchorChange: () => {} };
 const DISPLAY_KEYS = ['lirmena.writingMode', 'lirmena.lineGap', 'lirmena.fontFamily', 'lirmena.fontSize', 'lirmena.fontWeight'];
 
 // マイクロタスクを 1 周させる（onDone は queueMicrotask 経由で呼ばれる）。

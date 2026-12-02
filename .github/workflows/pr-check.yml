@@ -32,12 +32,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - name: dependency-cruiser（依存グラフ検証・ブロッキング）
-        run: npm run depcruise
-      - name: unit tests（vitest・ブロッキング）
-        run: npm test
-      - name: ESLint（非ブロッキング）
-        run: npm run lint
-        continue-on-error: true
+      # ① の機械検査（package.json の check：depcruise・Vitest・ESLint（警告 0）・tsc（本体とテストのコード））。どれが落ちても公開を止める
+      - name: check（depcruise・vitest・eslint・tsc）
+        run: npm run check
       - name: build（tsc・story-integrity を含む）
         run: npm run build

@@ -1,5 +1,6 @@
 // 汎用コード品質の機械化（CLAUDE.md の AI 駆動開発ルールのうち TS lint で拾える分）。
-// 運用：公開ブロックしない（CI では continue-on-error）。赤アノテーションで気づけるが公開は止めない。
+// 運用：警告も 1 件で落とす（`npm run lint` は --max-warnings 0。CI の `npm run check` で公開を止める。2026-12-03〜。
+//       それまでは continue-on-error で公開を止めなかった。plan 2026-12-02 の 2-4）。
 // 対象：src/*.ts（テストと生成物は除外）。tsconfig の exclude と合わせるため *.test.ts は lint 対象外。
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';

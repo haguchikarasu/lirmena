@@ -12,7 +12,7 @@
 import type { Page } from '@playwright/test';
 import { test, expect } from './_fixtures';
 
-type Probe = { color: string; ground: [number, number, number] };
+type Probe = { color: string; opacity: number; ground: [number, number, number] };
 
 /** 文字色と、祖先の背景色を重ねた地を返す（ブラウザの中で計算する） */
 async function probe(page: Page, selector: string, pseudo: string | null = null): Promise<Probe> {

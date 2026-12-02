@@ -189,11 +189,13 @@ describe('断片と <dialog> がある環境', () => {
             const origAdd = d.addEventListener.bind(d);
             const origRemove = d.removeEventListener.bind(d);
             vi.spyOn(d, 'addEventListener').mockImplementation((type: string, fn: EventListenerOrEventListenerObject | null, o?: boolean | AddEventListenerOptions) => {
-                if (fn) added.push({ type, fn });
+                if (!fn) return;   // null は登録されない（ブラウザと同じ）
+                added.push({ type, fn });
                 origAdd(type, fn, o);
             });
             vi.spyOn(d, 'removeEventListener').mockImplementation((type: string, fn: EventListenerOrEventListenerObject | null, o?: boolean | EventListenerOptions) => {
-                if (fn) removed.add(fn);
+                if (!fn) return;
+                removed.add(fn);
                 origRemove(type, fn, o);
             });
             // close の { once: true } は自分で外れるので、close 以外（click）が removeEventListener されたかを見る
