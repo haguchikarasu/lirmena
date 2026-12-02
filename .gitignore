@@ -15,4 +15,6 @@ coverage/
 # Playwright スモーク（`npm run test:e2e`）の出力。ローカル既定・追跡しない。
 playwright-report/
 test-results/
+# e2e の全件が 3 ブラウザで通った合格記録（`npm run test:e2e:full`。push の前の hook が見る）。手元の記録なので追跡しない
+/.e2e-stamp.json
 .playwright/
