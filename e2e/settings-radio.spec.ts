@@ -25,7 +25,7 @@ const openFromToc = async (page: Page) => {
 const radio = (page: Page, name: string) => page.locator('#settings-popup').getByRole('radio', { name, exact: true });
 const activeName = (page: Page) => page.evaluate(() => {
     const a = document.activeElement as HTMLInputElement | null;
-    return a ? `${a.getAttribute('name') ?? a.tagName}=${a.value ?? ''}` : null;
+    return a ? `${a.getAttribute('name') ?? a.tagName}=${a.value}` : null;
 });
 
 for (const [label, open] of [['本文', openFromReader], ['目次', openFromToc]] as const) {

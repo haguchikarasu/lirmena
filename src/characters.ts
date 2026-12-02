@@ -101,17 +101,18 @@ export function viewFromHash(hash: string): Partial<CharacterView> {
 export function render(el: HTMLElement, data: CharactersData, stage: StoryStage, opts: RenderOptions = {}): void {
     const vols = availableVolumes(data, stage);
     const want = opts.initial?.vol;
-    let vol = want !== undefined && vols.includes(want) ? want : vols[vols.length - 1];
+    const firstVol = want !== undefined && vols.includes(want) ? want : vols[vols.length - 1];
     let sel = 0;
 
     el.textContent = '';
-    if (vol === undefined || !(data.find(e => e.volume === vol)?.characters.length)) {
+    if (firstVol === undefined || !(data.find(e => e.volume === firstVol)?.characters.length)) {
         const empty = document.createElement('p');
         empty.className = 'cv-empty';
         empty.textContent = '紹介できる人物はまだいません。';
         el.appendChild(empty);
         return;
     }
+    let vol = firstVol;   // 巻のボタンで切り替わる
     const root = document.createElement('article');
     root.className = 'cv';
     const faces = document.createElement('nav');
@@ -122,7 +123,10 @@ export function render(el: HTMLElement, data: CharactersData, stage: StoryStage,
     el.appendChild(root);
 
     const list = (): CharacterEntry[] => data.find(e => e.volume === vol)?.characters ?? [];
-    const notify = (): void => opts.onChange?.({ vol, name: list()[sel].name });
+    const notify = (): void => {
+        const c = list()[sel];
+        if (c) opts.onChange?.({ vol, name: c.name });   // 人物が 0 人の vol では知らせる物が無い
+    };
     const initialName = opts.initial?.name;
     if (initialName !== undefined) sel = Math.max(0, list().findIndex(c => c.name === initialName));
 
@@ -194,6 +198,7 @@ export function render(el: HTMLElement, data: CharactersData, stage: StoryStage,
     const drawDetail = (): void => {
         const c = list()[sel];
         detail.textContent = '';
+        if (!c) return;   // 人物が 0 人の vol
         if (c.image !== '') {
             const pic = document.createElement('img');
             pic.className = 'cv-portrait';

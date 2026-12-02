@@ -113,7 +113,7 @@ for (const width of [375, 320]) test.describe(`スマホ幅 ${width}px`, () => {
     test('本文：成功の知らせは画面に収まり、右下のメニューのボタンと重ならない', async ({ page }) => {
         await stubClipboard(page, true);
         await page.goto('/lirmena/contents/01-01.html');
-        await PAGES[1].open(page);
+        await required(PAGES[1], 'PAGES[1]').open(page);
         await page.locator('#share-popup').getByRole('button', { name: 'リンクをコピー' }).click();
         const toast = page.locator('#share-toast');
         await expect(toast).toHaveText('リンクをコピーしました');

@@ -2,7 +2,7 @@
  * parser.ts
  * 責務: 本文テキスト → Scene[] 変換（背景遷移タグ分割・ルビ・縦中横の中間表現化）
  * export: TextNode, parse()
- * 依存: types.ts (import type のみ)
+ * 依存: types.ts (import type のみ)・core/required（記法で必ず取れる部分を確かめる）
  *
  * TextNode の種別:
  *   { type: "text";     value: string }            平文
@@ -17,6 +17,7 @@
  */
 
 import type { Scene } from "./types";
+import { required } from "./core/required";
 
 export type TextNode =
   | { type: "text";     value: string }
@@ -56,15 +57,15 @@ export function parse(text: string): Scene[] {
     let bgPositionY: string | undefined;
     let bgDim: number | undefined;
     if (m[1] !== undefined) {
-      const tokens = m[1].split(":");
-      bgFile = tokens[0].length > 0 ? tokens[0] : null;
+      const [file = "", ...params] = m[1].split(":");   // split は必ず 1 つ以上返す
+      bgFile = file.length > 0 ? file : null;
       // 黒背景シーンはパラメータを取らない（第1トークンが空＝ファイル名なし）
       if (bgFile !== null) {
-        for (let i = 1; i < tokens.length; i++) {
-          const eq = tokens[i].indexOf("=");
+        for (const param of params) {
+          const eq = param.indexOf("=");
           if (eq <= 0) continue;                                  // "=" なし（旧記法 70%）・キー名が空
-          const key = tokens[i].slice(0, eq).trim();
-          const value = tokens[i].slice(eq + 1);
+          const key = param.slice(0, eq).trim();
+          const value = param.slice(eq + 1);
           // 不正な値は代入しない（undefined のまま＝既定）。よって不正値の後に同じキーの有効値があればそちらを拾う
           if (key === "xpos" && bgPositionX === undefined) bgPositionX = parsePosition(value, X_KEYWORDS) ?? undefined;
           else if (key === "ypos" && bgPositionY === undefined) bgPositionY = parsePosition(value, Y_KEYWORDS) ?? undefined;
@@ -81,17 +82,18 @@ export function parse(text: string): Scene[] {
 
   const segments: { bgFile: string | null; bgPositionX?: string; bgPositionY?: string; bgDim?: number; raw: string }[] = [];
 
-  if (tags.length === 0) {
+  const firstTag = tags[0];
+  if (firstTag === undefined) {
     segments.push({ bgFile: null, raw: src });
   } else {
     // 最初のタグより前にテキストがある場合のみ先頭シーンを追加
-    if (tags[0].start > 0) {
-      segments.push({ bgFile: null, raw: src.slice(0, tags[0].start) });
+    if (firstTag.start > 0) {
+      segments.push({ bgFile: null, raw: src.slice(0, firstTag.start) });
     }
 
-    for (let i = 0; i < tags.length; i++) {
-      const end = i + 1 < tags.length ? tags[i + 1].start : src.length;
-      let raw = src.slice(tags[i].end, end);
+    for (const [i, tag] of tags.entries()) {
+      const end = tags[i + 1]?.start ?? src.length;   // 次のタグまで。最後のタグは本文の終わりまで
+      let raw = src.slice(tag.end, end);
 
       // タグ前後に隣接する改行をまとめ、「タグの行」を表す1つ分だけ取り除く。
       // before（直前シーンの末尾改行）を直前シーンから剥がし、after（当シーン先頭改行）と
@@ -106,7 +108,7 @@ export function parse(text: string): Scene[] {
       }
       raw = "\n".repeat(Math.max(before + after - 1, 0)) + raw.slice(after);
 
-      segments.push({ bgFile: tags[i].bgFile, bgPositionX: tags[i].bgPositionX, bgPositionY: tags[i].bgPositionY, bgDim: tags[i].bgDim, raw });
+      segments.push({ bgFile: tag.bgFile, bgPositionX: tag.bgPositionX, bgPositionY: tag.bgPositionY, bgDim: tag.bgDim, raw });
     }
   }
 
@@ -128,7 +130,8 @@ const Y_KEYWORDS: Readonly<Record<string, number>> = { top: 0, bottom: 100 };
 // parsePosition(raw: string, keywords: Readonly<Record<string, number>>): string | null
 function parsePosition(raw: string, keywords: Readonly<Record<string, number>>): string | null {
   const word = raw.trim();
-  if (Object.prototype.hasOwnProperty.call(keywords, word)) return `${keywords[word]}%`;
+  const kw = Object.prototype.hasOwnProperty.call(keywords, word) ? keywords[word] : undefined;
+  if (kw !== undefined) return `${kw}%`;
   const pct = parsePercent(word);
   return pct === null ? null : `${pct}%`;
 }
@@ -140,7 +143,7 @@ function parsePosition(raw: string, keywords: Readonly<Record<string, number>>):
 function parsePercent(raw: string): number | null {
   const m = /^(-?\d+(?:\.\d+)?)%$/.exec(raw.trim());
   if (m === null) return null;
-  return Math.min(100, Math.max(0, parseFloat(m[1])));
+  return Math.min(100, Math.max(0, parseFloat(required(m[1], "パーセントの数値"))));
 }
 
 // raw テキストを TextNode[] に変換する
@@ -160,7 +163,7 @@ function tokenize(raw: string): TextNode[] {
   let m: RegExpExecArray | null;
   while ((m = re.exec(raw)) !== null) {
     if (m[1] !== undefined) {
-      nodes.push({ type: "ruby", base: m[1], rt: m[2] });
+      nodes.push({ type: "ruby", base: m[1], rt: required(m[2], "ルビの読み") });   // 親文字が取れたら読みも必ずある
     } else if (m[3] !== undefined) {
       nodes.push({ type: "emphasis", value: m[3] });
     } else if (m[4] !== undefined) {

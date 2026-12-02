@@ -157,7 +157,7 @@ function _animateScrollTo(container: HTMLElement, targetForward: number, duratio
     const startForward = axis.getProgress(container);
     const delta = targetForward - startForward;
 
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (reduce || delta === 0 || duration <= 0) {
         axis.setProgress(container, targetForward);
         _transitioning = false;

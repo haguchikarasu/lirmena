@@ -35,6 +35,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 import { required } from './core/required';
 
+// 正規表現の n 番目のグループ（必ず参加する前提のもの）を取り出す。無ければ throw
+const grp = (m: RegExpMatchArray, i: number): string => required(m[i], `正規表現の ${i} 番目のグループ`);
+
 const ROOT = resolve(__dirname, '..');
 
 /** 検査する HTML：ルート直下のシェル・templates/ の雛形・templates/parts/ の断片 */
@@ -100,7 +103,7 @@ function tagBalanceErrors(html: string): string[] {
     const stack: { name: string; line: number }[] = [];
     const errors: string[] = [];
     for (const m of src.matchAll(/<(\/?)([a-zA-Z][\w-]*)((?:[^>"']|"[^"]*"|'[^']*')*)>/g)) {
-        const [, close, rawName, rest] = m;
+        const close = grp(m, 1), rawName = grp(m, 2), rest = grp(m, 3);
         const name = rawName.toLowerCase();
         const line = lineAt(m.index);
         if (close) {
@@ -128,9 +131,9 @@ const navTags = (html: string): string[] => openTags(html).filter(tag => /^<nav[
 /** user-select の宣言のうち、直前の宣言が同じ値の -webkit-user-select でないものを「値」で返す */
 function unprefixedUserSelect(css: string): string[] {
     const decls = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/(?:^|[;{\s])(-webkit-user-select|user-select)\s*:\s*([^;}]+)/g)]
-        .map(m => ({ prop: m[1], value: m[2].trim() }));
+        .map(m => ({ prop: grp(m, 1), value: grp(m, 2).trim() }));
     return decls.filter((d, i) => d.prop === 'user-select'
-        && !(decls[i - 1]?.prop === '-webkit-user-select' && decls[i - 1].value === d.value)).map(d => d.value);
+        && !(decls[i - 1]?.prop === '-webkit-user-select' && decls[i - 1]?.value === d.value)).map(d => d.value);
 }
 
 describe('HTML の書き方の契約（全シェル・全断片）', () => {
@@ -296,8 +299,9 @@ describe('HTML の書き方の契約：名前・見出し・読み上げ', () =>
         const html = stripNonMarkup(read('index.html'));
         const inner = /<div id="idx-hero-track"[^>]*>([^]*?)<\/div>/.exec(html);
         expect(inner).not.toBeNull();
-        expect(openTags(required(inner, '#idx-hero-track')[0])[0]).toMatch(/\stabindex="-1"/);
-        const tags = openTags(required(inner, '#idx-hero-track')[1]);
+        const heroTrack = required(inner, '#idx-hero-track');
+        expect(openTags(required(heroTrack[0], '#idx-hero-track の全体'))[0]).toMatch(/\stabindex="-1"/);
+        const tags = openTags(required(heroTrack[1], '#idx-hero-track の中身'));
         const im = tags.find(t => idOf(t) === 'idx-hero-img') ?? '';
         expect(im).not.toBe('');
         expect(im).not.toMatch(/\ssrc\s*=/);
@@ -360,8 +364,8 @@ function contentOf(css: string, selector: string): string[] {
     const body = css.replace(/\/\*[\s\S]*?\*\//g, '');
     const out: string[] = [];
     for (const m of body.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-        if (!m[1].split(',').some(sel => sel.trim() === selector)) continue;
-        const c = /(?:^|[;\s])content\s*:\s*([^;}]+)/.exec(m[2])?.[1];
+        if (!grp(m, 1).split(',').some(sel => sel.trim() === selector)) continue;
+        const c = /(?:^|[;\s])content\s*:\s*([^;}]+)/.exec(grp(m, 2))?.[1];
         if (c) out.push(c.trim());
     }
     return out;
@@ -403,9 +407,9 @@ function fixedFontSizes(css: string): string[] {
     const found: string[] = [];
     for (const r of rulesOf(css)) {
         for (const m of r.body.matchAll(/(?:^|[;\s])(font-size|font|--font-size[\w-]*|--fs-[\w-]+)\s*:\s*([^;]+)/g)) {
-            const value = m[2].trim();
+            const value = grp(m, 2).trim();
             // font の一括指定は「大きさ/行の高さ」より前だけを見る（行の高さは単位なしの数）
-            const size = m[1] === 'font' ? value.split('/')[0] : value;
+            const size = m[1] === 'font' ? (value.split('/')[0] ?? value) : value;
             if (/^(inherit|initial|unset|revert|smaller|larger)$/.test(size) || size.startsWith("var(")) continue;
             if (/\dpx\b/.test(size) || !/\d(rem|em|%)/.test(size)) found.push(`${r.selectors.join(', ')} { ${m[1]}: ${value} }`);
         }
@@ -416,7 +420,7 @@ function fixedFontSizes(css: string): string[] {
 /** html・:root だけを相手にした規則にある font-size の値 */
 function rootFontSizes(css: string): string[] {
     return rulesOf(css).filter(r => r.selectors.some(s => /^(html|:root)$/.test(s)))
-        .flatMap(r => [...r.body.matchAll(/(?:^|[;\s])font-size\s*:\s*([^;]+)/g)].map(m => m[1].trim()));
+        .flatMap(r => [...r.body.matchAll(/(?:^|[;\s])font-size\s*:\s*([^;]+)/g)].map(m => grp(m, 1).trim()));
 }
 
 /* 文字の大きさは、ブラウザの既定の文字サイズ（根の文字サイズ）について行く（architecture.md「文字の大きさ」）。
@@ -455,7 +459,7 @@ describe('CSS の書き方の契約（src/styles）：文字の大きさ', () =>
 function rulesOf(css: string): { selectors: string[]; body: string }[] {
     const src = css.replace(/\/\*[\s\S]*?\*\//g, '');
     return [...src.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-        .map(m => ({ selectors: m[1].split(',').map(s => s.trim()), body: m[2] }));
+        .map(m => ({ selectors: grp(m, 1).split(',').map(s => s.trim()), body: grp(m, 2) }));
 }
 
 describe('CSS の書き方の契約（src/styles）：フォーカスとホバー', () => {
@@ -511,7 +515,7 @@ function rulesWithMedia(css: string): { selectors: string[]; body: string; media
         if (ch === '{') {
             const prelude = buf.trim();
             buf = '';
-            const parentSkip = stack.length > 0 && stack[stack.length - 1].skip;
+            const parentSkip = stack[stack.length - 1]?.skip ?? false;
             const isAt = prelude.startsWith('@');
             const isMedia = /^@media\b/.test(prelude);
             stack.push({ prelude, isMedia, skip: parentSkip || (isAt && !isMedia) });
@@ -534,7 +538,7 @@ function rulesWithMedia(css: string): { selectors: string[]; body: string; media
 
 /** 宣言の並びから、指定のプロパティ（完全一致）の値を返す */
 function declValues(body: string, prop: string): string[] {
-    return [...body.matchAll(new RegExp(`(?:^|[;\\s])${prop}\\s*:\\s*([^;]+)`, 'g'))].map(m => m[1].trim());
+    return [...body.matchAll(new RegExp(`(?:^|[;\\s])${prop}\\s*:\\s*([^;]+)`, 'g'))].map(m => grp(m, 1).trim());
 }
 
 const NO_PREF = /prefers-reduced-motion:\s*no-preference/;
@@ -563,7 +567,7 @@ describe('CSS・TS の書き方の契約：動きを減らす設定', () => {
             + '@keyframes k { from { color: red } } @media (min-width: 1px) { @media (prefers-reduced-motion: reduce) { c { transition: none } } }';
         const rules = rulesWithMedia(css);
         expect(rules.map(r => [r.selectors[0], r.media.length])).toEqual([['a', 0], ['b', 1], ['c', 2]]);
-        expect(rules[2].media[1]).toMatch(REDUCE);
+        expect(required(required(rules[2], 'ルール 2').media[1], 'ルール 2 の media 1')).toMatch(REDUCE);
     });
 
     it.each(motionCssFiles())('%s：拡大・回転・移動・高さの transition は prefers-reduced-motion: no-preference の中にだけある', (file) => {
@@ -663,7 +667,7 @@ describe('CSS の不変条件：Android の実機でだけ出た不具合（ビ�
         ['overflow', 'overflow-y', 'overflow-x', 'overflow-block', 'overflow-inline'].flatMap(p => declValues(body, p));
 
     it('検出器：html・:root・body そのものの規則だけを拾い、子孫を指す規則は拾わない', () => {
-        expect(['html', ':root', 'html[data-device="sp"]', 'body', 'body.wp-root', 'html, body'.split(', ')[1]].map(rootSubject))
+        expect(['html', ':root', 'html[data-device="sp"]', 'body', 'body.wp-root', required('html, body'.split(', ')[1], 'body')].map(rootSubject))
             .toEqual(['html', 'html', 'html', 'body', 'body', 'body']);
         expect(['html.is-immersive #main-container', 'body > main', '.sheet-body', 'html *', 'body.wp-root::before'].map(rootSubject))
             .toEqual([undefined, undefined, undefined, undefined, undefined]);

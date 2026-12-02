@@ -31,7 +31,7 @@ test.describe('目次の「世界」', () => {
         }
         // 3 つともタイル専用の絵が届いている（404 なら幅が 0 のまま）
         await page.locator('#idx-world').scrollIntoViewIfNeeded();
-        for (const [id, src] of [['idx-world-chara', 'img/tile-chara.avif'], ['idx-world-map', 'img/tile-map.avif'], ['idx-world-glossary', 'img/tile-glossary.avif']]) {
+        for (const [id, src] of [['idx-world-chara', 'img/tile-chara.avif'], ['idx-world-map', 'img/tile-map.avif'], ['idx-world-glossary', 'img/tile-glossary.avif']] as const) {
             const art = page.locator(`#${id} > img`);
             await expect(art).toHaveAttribute('src', src);
             await expect.poll(() => art.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
@@ -81,7 +81,7 @@ test('本文ページ：右下メニューのキャラクター紹介が開き�
     await expect(faces.nth(0)).toHaveAttribute('aria-pressed', 'true');
     await faces.nth(1).click();
     await expect(faces.nth(1)).toHaveAttribute('aria-pressed', 'true');
-    await expect(panel.locator('.cv-name')).toContainText(VOL1[1].name.replace(/[|《》]/g, '').slice(0, 2));
+    await expect(panel.locator('.cv-name')).toContainText(required(VOL1[1], '第 1 巻の 2 人目').name.replace(/[|《》]/g, '').slice(0, 2));
     // 全身の絵が実際に届いている（404 なら幅が 0 のまま）
     await expect.poll(() => panel.locator('.cv-portrait').evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
 

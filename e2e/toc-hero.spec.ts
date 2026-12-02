@@ -27,7 +27,7 @@ import { readFileSync } from 'fs';
 import { resolve } from 'path';
 import { buildStageTable } from '../src/volumes';
 import { required } from '../src/core/required';
-import type { StoryData } from '../src/types';
+import { isStoryData } from '../src/story-integrity';
 
 // stage 2 になる最小 fixture。vol1 は ep2-sec1 が未公開＝全 sec 公開ではないので afterword:false と整合する
 // （story-integrity (e')）。通し番号は 01-01=0 / 01-02=1 / 03-01=2。read=['01-02'] で vol1 の最終公開 sec に到達し、
@@ -516,7 +516,7 @@ test.describe('目次のヒーロー：表紙ギャラリー', () => {
         } else {
             expect(at).toBe(0);
         }
-        const expected = ['完結の表紙（1 / 3）', '第2巻の表紙（2 / 3）', '第1巻の表紙（3 / 3）'][Math.min(at + 1, 2)];
+        const expected = required(['完結の表紙（1 / 3）', '第2巻の表紙（2 / 3）', '第1巻の表紙（3 / 3）'][Math.min(at + 1, 2)], '次の表紙の表示');
         await expect(status(page)).toHaveText(expected);
         await page.waitForTimeout(500);
         await expect(status(page)).toHaveText(expected);
@@ -689,7 +689,7 @@ test.describe('目次のヒーロー：表紙ギャラリー', () => {
             test.info().annotations.push({ type: '一部を飛ばした', description: 'Playwright の WebKit は wheel を要素へ届けない' });
             return;
         }
-        await page.mouse.move(hit.logo[0], hit.logo[1]);
+        await page.mouse.move(required(hit.logo[0], 'ロゴの x'), required(hit.logo[1], 'ロゴの y'));
         await page.mouse.wheel(Math.ceil((page.viewportSize()?.width ?? 1280) * 0.6), 0);
         await expect(status(page)).toHaveText('第1巻の表紙（2 / 2）');
         await expect.poll(() => snapped(page)).toBe(true);
@@ -802,7 +802,7 @@ test.describe('目次のヒーロー：表紙ギャラリー', () => {
             const r = b.getBoundingClientRect();
             const cy = r.top + r.height / 2;
             const cx = r.left + r.width / 2;
-            const edges = [[r.left + 1, cy], [r.right - 1, cy], [cx, r.top + 1], [cx, r.bottom - 1]];
+            const edges: [number, number][] = [[r.left + 1, cy], [r.right - 1, cy], [cx, r.top + 1], [cx, r.bottom - 1]];
             return { w: r.width, h: r.height, own: edges.every(([x, y]) => document.elementFromPoint(x, y) === b) };
         }));
 
@@ -1188,7 +1188,8 @@ test.describe('次巻の公開直後：story.json を待たずに正しい巻を
         // 配信された表は、公開中の story.json から計算した表と同じ（本番は第 2 巻の公開まで空。公開後は中身まで見る）
         const embedded = /var table = (\{[^}]*\});/.exec(html);
         const embeddedTable = required(embedded, 'ビルドされた目次の HTML に埋め込まれた表');
-        const story = JSON.parse(readFileSync(resolve(process.cwd(), 'public/story.json'), 'utf-8')) as StoryData;
-        expect(JSON.parse(embeddedTable[1])).toEqual(buildStageTable(story));
+        const story: unknown = JSON.parse(readFileSync(resolve(process.cwd(), 'public/story.json'), 'utf-8'));
+        if (!isStoryData(story)) throw new Error('public/story.json の形が崩れている');
+        expect(JSON.parse(required(embeddedTable[1], '埋め込まれた表の本体'))).toEqual(buildStageTable(story));
     });
 });

@@ -260,7 +260,7 @@ async function _bootstrapAfterword(story: StoryData, vol: number): Promise<void>
         _showError('ページが見つかりません。');
         return;
     }
-    if (target.afterword?.published !== true) {
+    if (!target.afterword.published) {
         _showError('このページはまだ公開されていません。');
         return;
     }

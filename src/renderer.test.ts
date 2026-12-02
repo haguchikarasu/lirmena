@@ -28,19 +28,25 @@ function parasOf(text: string): HTMLParagraphElement[][] {
   });
 }
 
+// 先頭シーンの段落を返す（シーンが無ければ throw）
+function firstSceneOf(text: string): HTMLParagraphElement[] {
+  return required(parasOf(text)[0], "先頭のシーン");
+}
+
 // 単一シーンの本文から [段落テキスト, 字下げの有無] を並べる
 function indentMapOf(text: string): [string, boolean][] {
   const scenes = parasOf(text);
   expect(scenes).toHaveLength(1);
-  return scenes[0].map((p) => [p.textContent ?? "", p.classList.contains("indent")]);
+  return required(scenes[0], "先頭のシーン").map((p) => [p.textContent ?? "", p.classList.contains("indent")]);
 }
 
 // 単一シーン・単一段落の本文から、その <p> を取り出す
 function onlyParaOf(text: string): HTMLParagraphElement {
   const scenes = parasOf(text);
   expect(scenes).toHaveLength(1);
-  expect(scenes[0]).toHaveLength(1);
-  return scenes[0][0];
+  const scene = required(scenes[0], "先頭のシーン");
+  expect(scene).toHaveLength(1);
+  return required(scene[0], "先頭の段落");
 }
 
 // 書字方向ごとに読者に見える本文の字。jsdom は CSS を当てないので、_layout.css の出し分け
@@ -91,7 +97,7 @@ describe("renderer <p> への .indent 付与", () => {
   });
 
   it("“ や 〝 で始まる段落にも付かない（書字方向に依らず原稿の字で判定する）", () => {
-    const paras = parasOf("答えた。\n“雇い主”と呼んだ。\n〝雇い主〟と呼んだ。")[0];
+    const paras = firstSceneOf("答えた。\n“雇い主”と呼んだ。\n〝雇い主〟と呼んだ。");
     expect(paras.map((p) => [(p.textContent ?? "").charAt(0), p.className])).toEqual([
       ["答", "indent"],
       ["“", ""], // textContent の先頭は dq-h（原稿の字）。dq-v の 〝 は 2 文字目
@@ -116,12 +122,12 @@ describe("renderer <p> への .indent 付与", () => {
   });
 
   it("字下げしない段落にはクラスを一切付けない", () => {
-    const paras = parasOf("「やあ」\n　　引用。\n地の文。")[0];
+    const paras = firstSceneOf("「やあ」\n　　引用。\n地の文。");
     expect(paras.map((p) => p.className)).toEqual(["", "", "indent"]);
   });
 
   it("全角スペース1文字だけの段落にも付かない（実データに存在する）", () => {
-    const paras = parasOf("前。\n　\n後。")[0];
+    const paras = firstSceneOf("前。\n　\n後。");
     expect(paras.map((p) => [p.textContent, p.className])).toEqual([
       ["前。", "indent"],
       ["　", ""],
@@ -135,33 +141,34 @@ describe("renderer シーン最終段落の字下げ（判定の出口が1つで
     const scenes = parasOf("最初の段落。\nタグ直前の段落。\n@@BG:a.avif@@\n次のシーン。");
     expect(scenes).toHaveLength(2);
 
-    const firstLast = scenes[0][scenes[0].length - 1];
+    const firstScene = required(scenes[0], "先頭のシーン");
+    const firstLast = required(firstScene[firstScene.length - 1], "先頭シーンの最終段落");
     expect(firstLast.textContent).toBe("タグ直前の段落。");
     expect(firstLast.classList.contains("indent")).toBe(true);
   });
 
   it("末尾に改行のない本文でも最終段落に付く", () => {
-    const paras = parasOf("前の段落。\n最後の段落。")[0];
-    const last = paras[paras.length - 1];
+    const paras = firstSceneOf("前の段落。\n最後の段落。");
+    const last = required(paras[paras.length - 1], "最終段落");
     expect(last.textContent).toBe("最後の段落。");
     expect(last.classList.contains("indent")).toBe(true);
   });
 
   it("タグ直後に生じる空段落には付かない", () => {
-    const paras = parasOf("@@BG:a.avif@@\n\n本文。")[0];
-    expect(paras[0].textContent).toBe("");
-    expect(paras[0].classList.contains("indent")).toBe(false);
+    const paras = firstSceneOf("@@BG:a.avif@@\n\n本文。");
+    expect(required(paras[0], "先頭の段落").textContent).toBe("");
+    expect(required(paras[0], "先頭の段落").classList.contains("indent")).toBe(false);
   });
 });
 
 describe("renderer 段落の切れ目（従来どおり）", () => {
   it("改行1つは <p> の境界だけを作る", () => {
-    const nodes = buildNodes(parse("前。\n後。")[0].content as TextNode[]);
+    const nodes = buildNodes(required(parse("前。\n後。")[0], "シーン").content as TextNode[]);
     expect(nodes.map((n) => n.nodeName)).toEqual(["P", "P"]);
   });
 
   it("空行（\\n\\n）は <p> の境界に加えて <br> を出す。<br> にクラスは付かず次の段落は通常どおり判定される", () => {
-    const nodes = buildNodes(parse("前。\n\n後。")[0].content as TextNode[]);
+    const nodes = buildNodes(required(parse("前。\n\n後。")[0], "シーン").content as TextNode[]);
     expect(nodes.map((n) => n.nodeName)).toEqual(["P", "BR", "P"]);
     expect(nodes.map((n) => (n as HTMLElement).className)).toEqual(["indent", "", "indent"]);
   });

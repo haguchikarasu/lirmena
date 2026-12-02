@@ -112,7 +112,8 @@ function stubHue(label: string, txtPath: string | null): number {
     try {
       const order: string[] = [];
       for (const m of readFileSync(txtPath, 'utf-8').matchAll(TAG_RE)) {
-        if (!order.includes(m[1])) order.push(m[1]);
+        const tag = m[1];   // TAG_RE の第 1 グループは必ず取れる
+        if (tag !== undefined && !order.includes(tag)) order.push(tag);
       }
       const idx = order.indexOf(label);
       if (idx >= 0) return ((idx + 1) * HUE_STEP) % 360;
@@ -145,11 +146,13 @@ export function bgStub(): BgStubPlugin {
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
         if (req.method !== 'GET' && req.method !== 'HEAD') { next(); return; }
-        const path = (req.url ?? '').split('?')[0];
+        const [path = ''] = (req.url ?? '').split('?');   // split は必ず 1 つ以上返す
         const m = STUB_RE.exec(path);
         if (m === null) { next(); return; }
+        const encoded = m[1];   // STUB_RE の第 1 グループは必ず取れる
+        if (encoded === undefined) { next(); return; }
         let label: string;
-        try { label = decodeURIComponent(m[1]); } catch { next(); return; } // 壊れたエンコードはスタブ扱いしない
+        try { label = decodeURIComponent(encoded); } catch { next(); return; } // 壊れたエンコードはスタブ扱いしない
         const hue = stubHue(label, txtPathFor(server.config.publicDir, path, req.headers.referer));
         res.statusCode = 200;
         res.setHeader('Content-Type', 'image/svg+xml; charset=utf-8');

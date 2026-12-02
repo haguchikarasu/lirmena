@@ -40,6 +40,7 @@
 
 import type { Page } from '@playwright/test';
 import { test, expect } from './_fixtures';
+import { required } from '../src/core/required';
 
 /**
  * 既知の違反：直すと決めて残務（plan）に積んだもの。当たる違反は一覧から外す代わりに、**その画面で必ず 1 件以上当たる**ことを見る
@@ -166,7 +167,8 @@ async function sweepTargets(page: Page): Promise<TargetResult> {
             if (disabled(el)) continue;
             let t: Element = el;
             const labels = (el as HTMLInputElement).labels;
-            if (labels?.length && shown(labels[0])) t = labels[0];
+            const label0 = labels?.[0];
+            if (label0 && shown(label0)) t = label0;
             else if (!shown(el)) continue;
             if (!targets.includes(t) && !targets.some((o) => o !== t && o.contains(t) && o.matches(SEL))) targets.push(t);
         }
@@ -261,11 +263,11 @@ async function collectTexts(page: Page, viewportOnly: boolean): Promise<TextProb
         // 色の文字列を sRGB の [r, g, b, a] にする。計算後の色は oklab() などで返ることがあるので、数字を拾わずに 1px の canvas に塗って読む
         const ctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
         if (!ctx) throw new Error('canvas の 2d コンテキストが無い');
-        const parse = (s: string): number[] => {
+        const parse = (s: string): [number, number, number, number] => {
             ctx.clearRect(0, 0, 1, 1);
             ctx.fillStyle = s;
             ctx.fillRect(0, 0, 1, 1);
-            const [r, g, b, a] = ctx.getImageData(0, 0, 1, 1).data;
+            const [r = 0, g = 0, b = 0, a = 0] = ctx.getImageData(0, 0, 1, 1).data;
             return [r, g, b, a / 255];
         };
         const desc = (el: Element): string => {
@@ -315,7 +317,7 @@ async function collectTexts(page: Page, viewportOnly: boolean): Promise<TextProb
             const cs = getComputedStyle(el);
 
             // 地：上（要素）から根へ背景色を集め、不透明に当たったら止める。背景画像に当たったら絵
-            const layers: number[][] = [];
+            const layers: [number, number, number, number][] = [];
             const fg = parse(cs.color);
             let picture = false, base: Element | null = null, alpha = fg[3];
             for (let n: Element | null = el; n; n = n.parentElement) {
@@ -333,7 +335,7 @@ async function collectTexts(page: Page, viewportOnly: boolean): Promise<TextProb
                     && (fixedPics.has(p) || overlap(p.getBoundingClientRect(), r)));
             }
             // 絵の上なら、絵より上の半透明の層だけを残す（不透明な地は絵の下にある）。絵でなく根まで不透明が無ければ、ブラウザの地（白）を敷く
-            if (picture) { if (base) layers.pop(); } else if (!layers.length || layers[layers.length - 1][3] < 1) layers.push([255, 255, 255, 1]);
+            if (picture) { if (base) layers.pop(); } else if (!layers.length || (layers[layers.length - 1]?.[3] ?? 0) < 1) layers.push([255, 255, 255, 1]);
             out.push({ desc: desc(el), fg: fg.slice(0, 3), alpha, layers, picture, size: parseFloat(cs.fontSize), weight: Number(cs.fontWeight) || 400 });
         }
         return out;
@@ -343,29 +345,29 @@ async function collectTexts(page: Page, viewportOnly: boolean): Promise<TextProb
 /** WCAG のコントラスト比（color-contrast.spec.ts と同じ式） */
 function contrast(fg: number[], bg: number[]): number {
     const lum = (rgb: number[]): number => {
-        const [r, g, b] = rgb.map((v) => {
+        const [r = 0, g = 0, b = 0] = rgb.map((v) => {
             const c = v / 255;
             return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
         });
         return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     };
-    const [hi, lo] = [lum(fg), lum(bg)].sort((x, y) => y - x);
+    const [hi = 0, lo = 0] = [lum(fg), lum(bg)].sort((x, y) => y - x);
     return (hi + 0.05) / (lo + 0.05);
 }
 
 /** 層（上から順）を、下から順に backdrop の上へ重ねた色 */
 function composite(layers: number[][], backdrop: number[]): number[] {
-    let g = backdrop.slice(0, 3);
+    let [g0 = 0, g1 = 0, g2 = 0] = backdrop;
     for (let i = layers.length - 1; i >= 0; i--) {
-        const [r, gg, b, a] = layers[i];
-        g = [r * a + g[0] * (1 - a), gg * a + g[1] * (1 - a), b * a + g[2] * (1 - a)];
+        const [r = 0, gg = 0, b = 0, a = 0] = layers[i] ?? [];
+        [g0, g1, g2] = [r * a + g0 * (1 - a), gg * a + g1 * (1 - a), b * a + g2 * (1 - a)];
     }
-    return g;
+    return [g0, g1, g2];
 }
 
 /** 地 g の上での比（文字の不透明度のぶんだけ文字の色を地に混ぜてから比べる。color-contrast.spec.ts と同じ） */
 function ratioOn(x: TextProbe, g: number[]): number {
-    return contrast(x.fg.map((v, i) => v * x.alpha + g[i] * (1 - x.alpha)), g);
+    return contrast(x.fg.map((v, i) => v * x.alpha + (g[i] ?? 0) * (1 - x.alpha)), g);
 }
 
 /**
@@ -375,7 +377,7 @@ function ratioOn(x: TextProbe, g: number[]): number {
 function judge(x: TextProbe): { ratio: number; ground: number[]; need: number } {
     const need = x.size >= 24 || (x.size >= 18.66 && x.weight >= 700) ? 3 : 4.5;
     if (!x.picture) {
-        const g = composite(x.layers.slice(0, -1), x.layers[x.layers.length - 1]);
+        const g = composite(x.layers.slice(0, -1), required(x.layers[x.layers.length - 1], '地の層'));
         return { ratio: ratioOn(x, g), ground: g, need };
     }
     let worst = { ratio: Infinity, ground: [0, 0, 0] };

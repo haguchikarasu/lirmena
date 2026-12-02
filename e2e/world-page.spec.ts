@@ -71,7 +71,7 @@ test.describe('資料ページ', () => {
         // ページで別の人を選ぶと # も付け直す（履歴には積まない）
         const before = await page.evaluate(() => history.length);
         await page.locator('#wp-panel .cv-face').nth(1).click();
-        await expect.poll(() => page.evaluate(() => new URLSearchParams(location.hash.slice(1)).get('who'))).toBe(VOL1[1].name);
+        await expect.poll(() => page.evaluate(() => new URLSearchParams(location.hash.slice(1)).get('who'))).toBe(required(VOL1[1], '第 1 巻の 2 人目').name);
         expect(await page.evaluate(() => history.length)).toBe(before);
     });
 

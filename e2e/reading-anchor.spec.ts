@@ -207,7 +207,9 @@ test.describe('設定の「読書点の位置」', () => {
         await expect(range(page), '保存値 45 ＝ スライダー 55').toHaveValue('55');
         const ends = page.locator('#settings-popup .settings-range__ends span');
         await expect(ends).toHaveText(['読み始め側', '読み終わり側']);
-        const [l, r] = await ends.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().left));
+        const lefts = await ends.evaluateAll((els) => els.map((e) => e.getBoundingClientRect().left));
+        const l = required(lefts[0], '「読み始め側」の左端');
+        const r = required(lefts[1], '「読み終わり側」の左端');
         expect(l, '「読み始め側」が左').toBeLessThan(r);
 
         await range(page).focus();

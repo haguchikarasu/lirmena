@@ -1,11 +1,10 @@
 import { defineConfig, type Plugin } from 'vite'
 import { resolve } from 'path'
 import { readFileSync, writeFileSync, mkdirSync, rmSync, readdirSync, existsSync } from 'fs'
-import { validateStoryFiles } from './src/story-integrity'
+import { validateStoryFiles, isStoryData } from './src/story-integrity'
 import { embedStageTable } from './src/volumes'
 import { bgStub } from './src/bg-stub'
 import { afterwordPageTitle, episodePageTitle, fillPageMeta, sectionPageTitle } from './src/page-meta'
-import type { StoryData } from './src/types'
 
 // マルチページ構成（1ページ＝1sec）のビルド設定。
 // - 本文/タイトルページ／巻末あとがきは templates/{reader,title}.html を雛形に、pages() プラグインが
@@ -96,12 +95,13 @@ function readCharacters(root: string): unknown {
 // checkBodies：本文の検査（story-integrity の (r)〜(u)＝本文・画像の実在・記法・スタブ）も走らせるか。
 // build と preview だけ true にする（dev では下書きの途中のスタブや書きかけの記法で止めない。作者の決定 2026-12-02）。
 function generatePages(root: string, checkBodies = false): string[] {
-  const story = JSON.parse(
+  // JSON の中身は検査するまで分からない＝unknown で受け、形を確かめてから StoryData として使う
+  const raw: unknown = JSON.parse(
     readFileSync(resolve(root, 'public/story.json'), 'utf-8'),
-  ) as StoryData
+  )
 
   // ── 整合チェック（違反時は build fail）─────────────────────────
-  const errors = validateStoryFiles(story, {
+  const errors = validateStoryFiles(raw, {
     afterwordTxtExists: (vol) =>
       existsSync(resolve(root, `public/vol${pad(vol)}/vol${pad(vol)}-afterword.txt`)),
     // 巻の素材（(q)）。path は public からの相対（規約は src/core/theme.ts が持つ）
@@ -123,6 +123,9 @@ function generatePages(root: string, checkBodies = false): string[] {
   if (errors.length > 0) {
     throw new Error(`story.json / characters.json 整合違反:\n  - ${errors.join('\n  - ')}`)
   }
+  // 上の検査に形の検査 (v) が入っているので、ここで落ちることは無い（型を付けるための確認）
+  if (!isStoryData(raw)) throw new Error('story.json の形が崩れている')
+  const story = raw
 
   const readerTpl = expandIncludes(readFileSync(resolve(root, 'templates/reader.html'), 'utf-8'), root)
   const titleTpl = expandIncludes(readFileSync(resolve(root, 'templates/title.html'), 'utf-8'), root)
@@ -152,7 +155,7 @@ function generatePages(root: string, checkBodies = false): string[] {
       }
     }
     // あとがきページ（published=true のときだけ生成）
-    if (vol.afterword?.published === true) {
+    if (vol.afterword.published) {
       const file = `vol${pad(vol.volume)}-afterword.html`
       const afterwordPath = resolve(outDir, file)
       writeFileSync(afterwordPath, fillPageMeta(renderReaderTpl(readerTpl, bodyAttrsAfterword(vol.volume), favicon), afterwordPageTitle(vol.volume), file))
@@ -255,7 +258,9 @@ function pages(root: string): Plugin {
     transformIndexHtml: {
       order: 'pre',
       handler(html) {
-        const story = JSON.parse(readFileSync(resolve(root, 'public/story.json'), 'utf-8')) as StoryData
+        const story: unknown = JSON.parse(readFileSync(resolve(root, 'public/story.json'), 'utf-8'))
+        // dev は整合違反でサーバを止めない（pages() の config）ので、形が崩れたまま目次を開くことがある。表は作れないので止める
+        if (!isStoryData(story)) throw new Error('story.json の形が崩れている（dev サーバの起動時に出た整合違反を直すこと）')
         return embedStageTable(expandIncludes(html, root), story)
       },
     },

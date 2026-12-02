@@ -24,6 +24,7 @@ export async function loadStory(): Promise<StoryData> {
     if (_cachedStory) return _cachedStory;
     const res = await fetch(`${import.meta.env.BASE_URL}story.json`);
     if (!res.ok) throw new Error(`Failed to load story.json: ${res.status}`);
+    // 型は build が保証する：配信される story.json は build の story-integrity の形の検査 (v) を通った物だけ
     _cachedStory = await res.json() as StoryData;
     return _cachedStory;
 }

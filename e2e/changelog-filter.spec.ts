@@ -39,7 +39,7 @@ const CONTENT_FIXTURE = VERSIONS.map(([version]) => ({
 const EP_FIXTURE = VERSIONS.map(([version]) => ({
     version, date: '2026/01/01', change: `変更 ${version}`, sha: 'abcdef1',
 }));
-const EP_PATCH_ONLY = EP_FIXTURE.filter((_, i) => VERSIONS[i][1] === 'patch');
+const EP_PATCH_ONLY = EP_FIXTURE.filter((_, i) => VERSIONS[i]?.[1] === 'patch');
 
 async function mockJson(page: Page, pattern: string, body: unknown): Promise<void> {
     await page.route(pattern, async (route: Route) => {

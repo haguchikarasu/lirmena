@@ -34,6 +34,7 @@ function _isFiltered(argv: readonly string[]): boolean {
     const rest = argv.slice(at + 1);
     for (let i = 0; i < rest.length; i++) {
         const a = rest[i];
+        if (a === undefined) continue; // 添字は範囲内（型のための確認）
         if (a === '-c' || a === '--config') { i++; continue; }
         if (a.startsWith('--config=')) continue;
         return true;

@@ -27,7 +27,7 @@ function expectCapped(m: { chars: number; room: number; advance: number; fullWid
 async function open(page: Page, writingMode: 'vertical' | 'horizontal', fontSize: 'small' | 'medium' | 'large'): Promise<void> {
     await page.addInitScript(([wm, fs]) => {
         try { localStorage.setItem('lirmena.writingMode', wm); localStorage.setItem('lirmena.fontSize', fs); } catch { /* noop */ }
-    }, [writingMode, fontSize]);
+    }, [writingMode, fontSize] as const);
     await page.goto(READER);
     await expect(page.locator('#scene-content p').first()).toBeAttached();
     await expect(page.locator('html')).toHaveAttribute('data-writing-mode', writingMode);

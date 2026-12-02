@@ -55,7 +55,8 @@ function _lineAt(src: string, index: number): number {
 // タグの中身（@@BG: と @@ の間）の第 1 トークン＝ファイル名を返す。@@BG@@ なら null
 function _tagFile(inner: string | undefined): string | null {
     if (inner === undefined) return null;
-    return inner.split(':')[0];
+    const [file = ''] = inner.split(':');   // split は必ず 1 つ以上返す
+    return file;
 }
 
 // @@BG:ファイル名…@@ のファイル名を出現順に返す（スタブ・@@BG@@・空のファイル名は除く）。
@@ -81,9 +82,9 @@ export function hasStubTag(text: string): boolean {
 }
 
 // シーンパラメータ 1 個の値の形を見る。正しければ null、誤りなら理由
-function _checkParamValue(key: string, value: string): string | null {
+// keywords はそのキーで書ける語（POSITION_KEYWORDS の値）
+function _checkParamValue(key: string, keywords: readonly string[], value: string): string | null {
     const v = value.trim();
-    const keywords = POSITION_KEYWORDS[key];
     if (keywords.includes(v)) return null;
     if (PERCENT_RE.test(v)) return null;
     const allowed = keywords.length === 0 ? 'パーセント表記（例 35%）' : `パーセント表記（例 70%）か ${keywords.join(' / ')}`;
@@ -100,7 +101,8 @@ export function checkBodySyntax(text: string): string[] {
     const errors: string[] = [];
 
     // 先頭行の【スタブ】
-    if (src.split('\n', 1)[0].startsWith('【スタブ】')) {
+    const [firstLine = ''] = src.split('\n', 1);   // split は必ず 1 つ返す
+    if (firstLine.startsWith('【スタブ】')) {
         errors.push('1 行目: 先頭行が【スタブ】（未執筆の目印）のまま');
     }
 
@@ -109,25 +111,26 @@ export function checkBodySyntax(text: string): string[] {
     const segments: { start: number; text: string }[] = [];
     let last = 0;
     for (const m of src.matchAll(TAG_RE)) {
-        const at = m.index ?? 0;
+        const at = m.index;
         const line = _lineAt(src, at);
         segments.push({ start: last, text: src.slice(last, at) });
         last = at + m[0].length;
         if (m[1] === undefined) continue; // @@BG@@（黒背景）はパラメータを取らない
-        const tokens = m[1].split(':');
-        if (tokens[0].length === 0) {
+        const [file = '', ...params] = m[1].split(':');   // split は必ず 1 つ以上返す
+        if (file.length === 0) {
             errors.push(`${line} 行目: ${m[0]} のファイル名が空`);
             continue;
         }
         const seen = new Set<string>();
-        for (const token of tokens.slice(1)) {
+        for (const token of params) {
             const eq = token.indexOf('=');
             const key = eq <= 0 ? '' : token.slice(0, eq).trim();
             if (eq <= 0) {
                 errors.push(`${line} 行目: ${m[0]} の「${token}」は キー=値 の形でない`);
                 continue;
             }
-            if (!Object.prototype.hasOwnProperty.call(POSITION_KEYWORDS, key)) {
+            const keywords = Object.prototype.hasOwnProperty.call(POSITION_KEYWORDS, key) ? POSITION_KEYWORDS[key] : undefined;
+            if (keywords === undefined) {
                 errors.push(`${line} 行目: ${m[0]} の ${key} は未知のキー（xpos / ypos / dim のみ）`);
                 continue;
             }
@@ -136,7 +139,7 @@ export function checkBodySyntax(text: string): string[] {
                 continue;
             }
             seen.add(key);
-            const reason = _checkParamValue(key, token.slice(eq + 1));
+            const reason = _checkParamValue(key, keywords, token.slice(eq + 1));
             if (reason !== null) errors.push(`${line} 行目: ${m[0]} の ${reason}`);
         }
     }
@@ -146,7 +149,7 @@ export function checkBodySyntax(text: string): string[] {
     // タグと読まずに本文へ文字のまま出す）。同じ行に何個あっても 1 件にまとめる
     const badLines = new Set<number>();
     for (const seg of segments) {
-        for (const m of seg.text.matchAll(/@@|@BG/gi)) badLines.add(_lineAt(src, seg.start + (m.index ?? 0)));
+        for (const m of seg.text.matchAll(/@@|@BG/gi)) badLines.add(_lineAt(src, seg.start + m.index));
     }
     for (const line of badLines) {
         errors.push(`${line} 行目: タグとして読めない @@ か @BG がある（閉じ忘れ・@ の数・未知のタグ）`);
@@ -161,7 +164,7 @@ export function checkBodySyntax(text: string): string[] {
         });
         // ルビ・縦中横：単独の | ^ は parser がリテラルに戻す＝書き損じ。単独の 《 》 は要件 05-5 でリテラル表示が正規なので見ない
         for (const m of text.matchAll(TOKEN_RE)) {
-            const at = m.index ?? 0;
+            const at = m.index;
             if (m[0] === '|' || m[0] === '^') {
                 errors.push(`${lineOf(at)} 行目: 対になっていない ${m[0]}（ルビ |基《よみ》・縦中横 ^…^ の書き損じ）`);
             } else if (m[4]?.includes('\n')) {

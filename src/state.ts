@@ -189,7 +189,7 @@ export function getAfterwordUrlIfEndOfVolume(): string | null {
     if (_mode !== 'sec') return null;
     const vol = getCurrentVolume();
     if (!vol) return null;
-    if (vol.afterword?.published !== true) return null;
+    if (!vol.afterword.published) return null;
 
     // 現在の ep/sec が「この vol の中で物語順最後の公開 sec」か判定する
     const lastAddr = _findVolLastPublishedAddress(vol);
@@ -298,18 +298,15 @@ function _lastPublishedSec(ep: number): number | null {
 /** _data の並び順で ep の直後の ep id */
 function _nextEpInList(ep: number): number | null {
     const idx = _data.findIndex(e => e.id === ep);
-    if (idx === -1 || idx + 1 >= _data.length) return null;
-    return _data[idx + 1].id;
+    if (idx === -1) return null;
+    return _data[idx + 1]?.id ?? null;   // 末尾の ep なら次は無い
 }
 
 /** _data の並び順で ep より前の、公開 sec を持つ最も近い ep id */
 function _prevEpWithPublished(ep: number): number | null {
     const idx = _data.findIndex(e => e.id === ep);
     if (idx === -1) return null;
-    for (let i = idx - 1; i >= 0; i--) {
-        if (_data[i].sections.some(s => s.published)) return _data[i].id;
-    }
-    return null;
+    return _data.slice(0, idx).reverse().find(e => e.sections.some(s => s.published))?.id ?? null;
 }
 
 /** vol 内で物語順最後の公開 sec の { ep, sec }。無ければ null */

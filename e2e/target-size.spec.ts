@@ -67,7 +67,7 @@ async function missedPoints(loc: Locator, half = 21): Promise<string[]> {
         for (const [x, y] of pts) {
             const hit = document.elementFromPoint(x, y);
             if (!hit || !(hit === el || el.contains(hit))) {
-                miss.push(`(${(x - cx).toFixed(0)},${(y - cy).toFixed(0)})→${hit ? hit.tagName.toLowerCase() + (hit.id ? '#' + hit.id : '') + '.' + (hit.getAttribute('class') ?? '').split(/\s+/)[0] : 'null'}`);
+                miss.push(`(${(x - cx).toFixed(0)},${(y - cy).toFixed(0)})→${hit ? hit.tagName.toLowerCase() + (hit.id ? '#' + hit.id : '') + '.' + ((hit.getAttribute('class') ?? '').split(/\s+/)[0] ?? '') : 'null'}`);
             }
         }
         return miss;

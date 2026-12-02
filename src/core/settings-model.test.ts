@@ -24,6 +24,7 @@ import {
     saveSetting,
     saveSettings,
 } from './settings-model';
+import { required } from './required';
 
 // Storage の最小実装（node には localStorage が無い）。
 function memoryStorage(): Storage {
@@ -65,13 +66,13 @@ describe('保存とリセット', () => {
     });
 
     it('saveSettings は 5 項目すべてを書く', () => {
-        saveSettings(PRESETS[1].values);
-        expect(loadSettings()).toEqual(PRESETS[1].values);
+        saveSettings(required(PRESETS[1], 'プリセット 1').values);
+        expect(loadSettings()).toEqual(required(PRESETS[1], 'プリセット 1').values);
         expect(localStorage.length).toBe(5);
     });
 
     it('removeSettings は表示設定 5 項目と読書点のキーを消し、ほかのキーは残す', () => {
-        saveSettings(PRESETS[0].values);
+        saveSettings(required(PRESETS[0], 'プリセット 0').values);
         localStorage.setItem(LS_READING_ANCHOR, '70');
         localStorage.setItem('read', '[]');
         removeSettings();
@@ -98,8 +99,8 @@ describe('読書点', () => {
 
 describe('activePresetId', () => {
     it('完全一致するプリセットだけを返し、既定値はどれとも一致しない', () => {
-        expect(activePresetId(PRESETS[0].values)).toBe('web');
-        expect(activePresetId({ ...PRESETS[0].values, fontSize: 'large' })).toBeNull();
+        expect(activePresetId(required(PRESETS[0], 'プリセット 0').values)).toBe('web');
+        expect(activePresetId({ ...required(PRESETS[0], 'プリセット 0').values, fontSize: 'large' })).toBeNull();
         expect(activePresetId(DEFAULTS)).toBeNull();
     });
 });

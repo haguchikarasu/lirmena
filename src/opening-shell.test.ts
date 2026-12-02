@@ -77,9 +77,9 @@ function openingColorDecls(): { selector: string; value: string }[] {
     const css = readFileSync(resolve(__dirname, 'styles', '_progress.css'), 'utf-8').replace(/\/\*[\s\S]*?\*\//g, '');
     const out: { selector: string; value: string }[] = [];
     for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-        const selector = m[1].trim();
+        const selector = required(m[1], 'セレクタ').trim();
         if (!/#opening-|\.opening-/.test(selector)) continue;
-        for (const d of m[2].matchAll(/(?:^|;)\s*color\s*:\s*([^;]+)/g)) out.push({ selector, value: d[1].trim() });
+        for (const d of required(m[2], '宣言').matchAll(/(?:^|;)\s*color\s*:\s*([^;]+)/g)) out.push({ selector, value: required(d[1], '色の値').trim() });
     }
     return out;
 }

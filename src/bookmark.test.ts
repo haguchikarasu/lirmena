@@ -23,6 +23,7 @@ import {
     clearReached, clearRead, clearAllBookmarks,
 } from './bookmark';
 import type { SceneAddress } from './types';
+import { required } from './core/required';
 
 const seed = (key: string, value: unknown) => { localStorage.setItem(key, JSON.stringify(value)); };
 
@@ -250,7 +251,7 @@ describe('旧 nested 栞 → flat 正規化（位置は割合化できないた�
     it('新 flat 栞は ratio を保持する', () => {
         seed('bookmarks', [{ slot: 1, ep: 1, sec: 2, scene: 3, ratio: 0.7, savedAt: 100 }]);
         init();
-        expect(getBookmarks()[0].ratio).toBeCloseTo(0.7);
+        expect(required(getBookmarks()[0], 'しおり 0').ratio).toBeCloseTo(0.7);
     });
 
     it('不正な栞要素（null・ep/sec 欠落）は除外する', () => {

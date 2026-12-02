@@ -18,27 +18,28 @@ type Probe = { color: string; opacity: number; ground: [number, number, number] 
 async function probe(page: Page, selector: string, pseudo: string | null = null): Promise<Probe> {
     await expect(page.locator(selector).first()).toBeAttached();
     return page.evaluate(([sel, ps]) => {
-        const parse = (s: string): number[] => {
+        const parse = (s: string): [number, number, number, number] => {
             const n = (s.match(/[\d.]+/g) ?? []).map(Number);
             return [n[0] ?? 0, n[1] ?? 0, n[2] ?? 0, n[3] ?? 1];
         };
         const el = document.querySelector(sel);
         if (!el) throw new Error('sel が無い');
         // 上（要素）から下（根）へ集め、不透明に当たったら止める
-        const layers: number[][] = [];
+        const layers: [number, number, number, number][] = [];
         for (let n: Element | null = el; n; n = n.parentElement) {
             const c = parse(getComputedStyle(n).backgroundColor);
             if (c[3] > 0) layers.push(c);
             if (c[3] >= 1) break;
         }
         // 根まで不透明が無ければ、ブラウザの地（白）を敷く
-        if (!layers.length || layers[layers.length - 1][3] < 1) layers.push([255, 255, 255, 1]);
+        if (!layers.length || (layers[layers.length - 1]?.[3] ?? 0) < 1) layers.push([255, 255, 255, 1]);
         // 下から順に重ねる
-        let g = layers[layers.length - 1].slice(0, 3);
+        let [g0 = 0, g1 = 0, g2 = 0] = layers[layers.length - 1] ?? [];
         for (let i = layers.length - 2; i >= 0; i--) {
-            const [r, gg, b, a] = layers[i];
-            g = [r * a + g[0] * (1 - a), gg * a + g[1] * (1 - a), b * a + g[2] * (1 - a)];
+            const [r = 0, gg = 0, b = 0, a = 0] = layers[i] ?? [];
+            [g0, g1, g2] = [r * a + g0 * (1 - a), gg * a + g1 * (1 - a), b * a + g2 * (1 - a)];
         }
+        const g = [g0, g1, g2];
         // 疑似要素の不透明度（Firefox は ::placeholder を既定で 0.54 で描く）。色だけ見ると、実際より明るく測ってしまう
         const opacity = ps ? Number(getComputedStyle(el, ps).opacity) : 1;
         return { color: getComputedStyle(el, ps).color, opacity, ground: g as [number, number, number] };
@@ -48,13 +49,13 @@ async function probe(page: Page, selector: string, pseudo: string | null = null)
 /** WCAG のコントラスト比 */
 function contrast(fg: number[], bg: number[]): number {
     const lum = (rgb: number[]): number => {
-        const [r, g, b] = rgb.map((v) => {
+        const [r = 0, g = 0, b = 0] = rgb.map((v) => {
             const c = v / 255;
             return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
         });
         return 0.2126 * r + 0.7152 * g + 0.0722 * b;
     };
-    const [hi, lo] = [lum(fg), lum(bg)].sort((x, y) => y - x);
+    const [hi = 0, lo = 0] = [lum(fg), lum(bg)].sort((x, y) => y - x);
     return (hi + 0.05) / (lo + 0.05);
 }
 
@@ -63,7 +64,7 @@ const rgb = (s: string): number[] => (s.match(/[\d.]+/g) ?? []).slice(0, 3).map(
 async function expectReadable(page: Page, selector: string, pseudo: string | null = null): Promise<number> {
     const p = await probe(page, selector, pseudo);
     // 不透明度のぶんだけ、文字の色を地に混ぜてから比べる
-    const fg = rgb(p.color).map((v, i) => v * p.opacity + p.ground[i] * (1 - p.opacity));
+    const fg = rgb(p.color).map((v, i) => v * p.opacity + (p.ground[i] ?? 0) * (1 - p.opacity));
     const ratio = contrast(fg, p.ground);
     expect(ratio, `${selector}${pseudo ?? ''}：文字 ${p.color}（不透明度 ${p.opacity}）・地 rgb(${p.ground.map(Math.round).join(', ')})`).toBeGreaterThanOrEqual(4.5);
     return ratio;

@@ -488,8 +488,8 @@ describe('プリセットの定義（要件 06-4）', () => {
 
     it('getPresets() は複製を返す（呼び出し側が書き換えても内部定義は変わらない）', () => {
         init(NOOP);
-        getPresets()[0].values.writingMode = 'vertical';
-        expect(getPresets()[0].values.writingMode).toBe('horizontal');
+        required(getPresets()[0], 'プリセット 0').values.writingMode = 'vertical';
+        expect(required(getPresets()[0], 'プリセット 0').values.writingMode).toBe('horizontal');
     });
 
     // この前提が崩れると「初回に読み方を質問する」導線の存在理由と、リセット後にカードが非 active になる仕様が

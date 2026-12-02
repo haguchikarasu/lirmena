@@ -96,9 +96,11 @@ function _onTabKeydown(e: KeyboardEvent): void {
     else if (e.key === 'Home') next = 0;
     else if (e.key === 'End') next = tabs.length - 1;
     else return;
+    const target = tabs[next];
+    if (!target) return;
     e.preventDefault();
-    _setTabStop(tabs[next].dataset.tab as WorldTab);
-    tabs[next].focus();
+    _setTabStop(target.dataset.tab as WorldTab);
+    target.focus();
 }
 
 // open(tab: WorldTab, opener?: HTMLElement | null): void

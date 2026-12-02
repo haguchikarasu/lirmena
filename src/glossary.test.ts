@@ -14,6 +14,7 @@ import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parseGlossary, splitRefs, validateGlossary } from './glossary';
+import { required } from './core/required';
 
 const GLOSSARY_MD_PATH = resolve(__dirname, '../public/glossary.md');
 
@@ -65,7 +66,7 @@ describe('parseGlossary', () => {
             '2. 内部',
             'のいずれか。',
         ].join('\n'));
-        expect(g.entries[0].blocks).toEqual([
+        expect(required(g.entries[0], '項目 0').blocks).toEqual([
             { type: 'table', rows: [['時間帯', '名称'], ['正子〜日の出', '水']] },
             { type: 'p', text: '傾向があり、' },
             { type: 'ol', items: ['外部', '内部'] },
@@ -75,13 +76,13 @@ describe('parseGlossary', () => {
 
     it('CRLF と見出し直後の空行を受け付ける', () => {
         const g = parseGlossary('# あ\r\n## 運動式\r\n\r\n筋力を強化する。\r\n');
-        expect(g.entries[0].blocks).toEqual([{ type: 'p', text: '筋力を強化する。' }]);
+        expect(required(g.entries[0], '項目 0').blocks).toEqual([{ type: 'p', text: '筋力を強化する。' }]);
     });
 
     it('本文の途中の【】は言語行ではなく本文として扱う', () => {
         const g = parseGlossary('# あ\n## 語\n本文。\n【注: x】');
-        expect(g.entries[0].langs).toEqual([]);
-        expect(g.entries[0].blocks).toEqual([{ type: 'p', text: '本文。【注: x】' }]);
+        expect(required(g.entries[0], '項目 0').langs).toEqual([]);
+        expect(required(g.entries[0], '項目 0').blocks).toEqual([{ type: 'p', text: '本文。【注: x】' }]);
     });
 });
 

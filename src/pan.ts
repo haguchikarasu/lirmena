@@ -147,7 +147,7 @@ function _onPointerUp(e: PointerEvent): void {
     container.removeEventListener('pointerup', _onPointerUp);
     container.removeEventListener('pointercancel', _onPointerUp);
 
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!reduce && shouldStartMomentum(_velocity, MIN_FLICK_VELOCITY)) _startMomentum(container);
 }
 

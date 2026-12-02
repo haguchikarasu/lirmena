@@ -25,10 +25,11 @@ let _current: Device = 'pc';
 let _onChange: (device: Device) => void = () => { /* init で受け手を渡されるまでは何もしない */ };
 let _mql: MediaQueryList | null = null;
 
-// matchMedia を評価して 'sp' | 'pc' を返す。matchMedia が使えない環境（古い JSDOM 等）は 'pc' にフォールバック。
+// matchMedia を評価して 'sp' | 'pc' を返す。window が無い環境（Node）は 'pc' にフォールバック。
+// 単体テスト（jsdom）には matchMedia が無いが、test-support/match-media-stub が代用を置く（常に偽＝'pc'）
 // detect(): Device
 export function detect(): Device {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return 'pc';
+    if (typeof window === 'undefined') return 'pc';
     return window.matchMedia(MEDIA_QUERY).matches ? 'sp' : 'pc';
 }
 
@@ -45,7 +46,7 @@ export function init(callbacks?: { onDeviceChange?: (device: Device) => void }):
     if (callbacks?.onDeviceChange) _onChange = callbacks.onDeviceChange;
     _current = detect();
     document.documentElement.setAttribute('data-device', _current);
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    if (typeof window === 'undefined') return;
     _mql = window.matchMedia(MEDIA_QUERY);
     // 以前は addEventListener を持たない Safari 13 以前のために addListener へのフォールバックを置いていた。
     // 対応環境は「半年以内の版」なので外した（非推奨の API。plan 2026-12-02 の決定 22）

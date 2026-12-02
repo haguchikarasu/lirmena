@@ -111,7 +111,7 @@ function _onKeyDown(e: KeyboardEvent): void {
     e.preventDefault();
     // 押しっぱなしのくり返しは滑らかにしない：滑らかなスクロールは「いまの位置」から測り直すので、
     // くり返しのたびにやり直しになって進みが遅くなる。動きを減らす設定のときも、その場で移る（着く位置は同じ）。
-    const smooth = !e.repeat && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const smooth = !e.repeat && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const range = axis.getProgressRange(container);
     let target: number;
     if (action.kind === 'to') {

@@ -4,7 +4,7 @@
  *       資料シートの「用語」タブ（#glossary-overlay。ui/world-sheet が開く）と、用語集ページ（glossary-page.ts）で共用する。
  * export: 純関数 … KANA_ROWS / parseGlossary(md) / splitRefs(text, terms) / validateGlossary(g)
  *         DOM    … loadGlossary() / renderGlossary(ui, g) / flash(el) / mountGlossary(ui) / mountPanel(el) / handleEscape(e)
- * 依存: なし（DOM と import.meta.env.BASE_URL だけを読むリーフ。.dependency-cruiser.cjs の LEAF に入れてある）
+ * 依存: core/required だけ（DOM と import.meta.env.BASE_URL を読むリーフ。.dependency-cruiser.cjs の LEAF に入れてある）
  *       純関数部分はトップレベルで DOM に触れない＝Vitest（glossary.test.ts）から import できる
  *
  * md の書式（執筆/設定/公開/用語集.md の写し。書式は執筆側との契約＝design/modules/glossary.md）：
@@ -31,6 +31,8 @@
  *
  * 読み込む側は `import * as glossary from './glossary'` とする。
  */
+
+import { required } from './core/required';
 
 // ===== 純関数 =====
 
@@ -79,13 +81,14 @@ export function parseGlossary(md: string): Glossary {
         const at = `${i + 1} 行目`;
         const h2 = /^##\s+(.+?)\s*$/.exec(line);
         if (h2) {
-            if (row === '') issues.push(`${at}：「${h2[1]}」が五十音の行見出し（# あ など）より前にある`);
-            chunks.push({ term: h2[1], row, raw: [] });
+            const term = required(h2[1], '見出し語');
+            if (row === '') issues.push(`${at}：「${term}」が五十音の行見出し（# あ など）より前にある`);
+            chunks.push({ term, row, raw: [] });
             return;
         }
         const h1 = /^#\s+(.+?)\s*$/.exec(line);
         if (h1) {
-            const name = h1[1];
+            const name = required(h1[1], '見出し');
             if (ROW_SET.has(name)) {
                 const idx = KANA_ROWS.indexOf(name as typeof KANA_ROWS[number]);
                 if (name === row || idx === rowIndex) issues.push(`${at}：行見出し「# ${name}」が重複している`);
@@ -101,7 +104,7 @@ export function parseGlossary(md: string): Glossary {
             }
             return;
         }
-        if (chunks.length) chunks[chunks.length - 1].raw.push(line);
+        chunks[chunks.length - 1]?.raw.push(line);   // 最初の項目より前の行は捨てる
     });
 
     const entries = chunks.map(({ term, row, raw }): GlossaryEntry => {
@@ -112,16 +115,18 @@ export function parseGlossary(md: string): Glossary {
             if (para.length) { blocks.push({ type: 'p', text: para.join('') }); para = []; }
         };
 
-        for (let i = 0; i < raw.length; i++) {
-            const line = raw[i].trim();
+        const trimmed = raw.map(l => l.trim());
+        const lineAt = (k: number): string => trimmed[k] ?? '';   // 範囲外は空の行＝表・番号付きの行の続きがそこで切れる
+        for (let i = 0; i < trimmed.length; i++) {
+            const line = lineAt(i);
             const lang = /^【(.+?)[:：]\s*(.+)】$/.exec(line);
-            if (lang && !blocks.length && !para.length) { langs.push({ lang: lang[1], word: lang[2] }); continue; }
+            if (lang && !blocks.length && !para.length) { langs.push({ lang: required(lang[1], '言語'), word: required(lang[2], '綴り') }); continue; }
             if (line === '') { flush(); continue; }
             if (line.startsWith('|')) {
                 flush();
                 const rows: string[][] = [];
-                for (; i < raw.length && raw[i].trim().startsWith('|'); i++) {
-                    const cells = raw[i].trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+                for (; lineAt(i).startsWith('|'); i++) {
+                    const cells = lineAt(i).replace(/^\||\|$/g, '').split('|').map(c => c.trim());
                     if (!cells.every(c => /^:?-+:?$/.test(c))) rows.push(cells);   // 区切り行 |---| を捨てる
                 }
                 i--;
@@ -131,7 +136,7 @@ export function parseGlossary(md: string): Glossary {
             if (/^\d+\.\s/.test(line)) {
                 flush();
                 const items: string[] = [];
-                for (; i < raw.length && /^\d+\.\s/.test(raw[i].trim()); i++) items.push(raw[i].trim().replace(/^\d+\.\s+/, ''));
+                for (; /^\d+\.\s/.test(lineAt(i)); i++) items.push(lineAt(i).replace(/^\d+\.\s+/, ''));
                 i--;
                 blocks.push({ type: 'ol', items });
                 continue;
@@ -140,8 +145,9 @@ export function parseGlossary(md: string): Glossary {
         }
         flush();
 
-        const only = blocks.length === 1 && blocks[0].type === 'p' ? /^→\s*(.+)$/.exec(blocks[0].text) : null;
-        return { term, id: `g-${term}`, row, langs, blocks: only ? [] : blocks, alias: only ? only[1] : null };
+        const [first] = blocks;
+        const only = blocks.length === 1 && first?.type === 'p' ? /^→\s*(.+)$/.exec(first.text) : null;
+        return { term, id: `g-${term}`, row, langs, blocks: only ? [] : blocks, alias: only ? required(only[1], '参照先') : null };
     });
 
     return { entries, issues };

@@ -187,7 +187,7 @@ for (const mode of MODES) {
             }
             expect(forward).toEqual(expected);
 
-            const backward: string[] = [forward[forward.length - 1]];
+            const backward: string[] = [required(forward[forward.length - 1], '順方向の最後の停止位置')];
             for (let i = 0; i < expected.length - 1; i++) {
                 await page.keyboard.press('Shift+Tab');
                 backward.push(await stop());

@@ -20,6 +20,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync } from 'node:fs';
 import { resolve, relative, join } from 'node:path';
+import { required } from './core/required';
 
 const ROOT = resolve(__dirname, '..');
 
@@ -73,7 +74,8 @@ describe('<head> の契約（全シェル）', () => {
         it(`${name} ブロックが全シェルでバイト同一`, () => {
             const blocks = SHELLS.map(s => ({ path: s.path, block: extractBlock(read(s.path), name) }));
             for (const b of blocks) expect(b.block, `${b.path} に head-contract:${name} のマーカーが 1 組ない`).not.toBeNull();
-            const [first, ...rest] = blocks;
+            const [first0, ...rest] = blocks;
+            const first = required(first0, '先頭のシェル');
             for (const b of rest) expect(b.block, `${b.path} の ${name} ブロックが ${first.path} と違う`).toBe(first.block);
         });
     }

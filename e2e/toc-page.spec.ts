@@ -9,6 +9,7 @@
 
 import { test, expect } from './_fixtures';
 import type { Page, Route } from '@playwright/test';
+import { required } from '../src/core/required';
 
 // 1 巻・2 話。最新の公開済みの節は 02-01。02-02 は未公開で、遠い先の公開予定を持つ（次回の更新に出る）
 const FIXTURE_STORY = [
@@ -109,7 +110,7 @@ test.describe('上の帯（FAB の代わり）', () => {
     // 目次は文書そのものがスクロールする。showModal() は裏を操作できなくするが、スクロールは止めない
     // （背景 ::backdrop の上のホイールは裏の文書へ届く）。_sheet.css の ::backdrop の指定が止めている。
     // 未対応のブラウザ（Safari）では裏が動く＝この検査は Chromium での挙動を固定する
-    for (const [name, btn, popup] of [['共有', '#idx-btn-share', '#share-popup'], ['設定', '#idx-btn-settings', '#settings-popup']]) {
+    for (const [name, btn, popup] of [['共有', '#idx-btn-share', '#share-popup'], ['設定', '#idx-btn-settings', '#settings-popup']] as const) {
         test(`${name}のシートを開いている間、背景の上でホイールを回しても裏のページが動かない`, async ({ page }) => {
             await setup(page);
             await page.goto('/lirmena/');
@@ -156,7 +157,7 @@ test.describe('右カラム・足もと', () => {
 
     test('予定が残っていなければ次回の更新は出さない', async ({ page }) => {
         const story = structuredClone(FIXTURE_STORY);
-        delete (story[0].episodes[1].sections[1] as { scheduledAt?: string }).scheduledAt;
+        delete (required(required(required(story[0], '第 1 巻').episodes[1], '第 2 話').sections[1], '第 2 節') as { scheduledAt?: string }).scheduledAt;
         await setup(page, {}, story);
         await page.goto('/lirmena/');
         await expect(page.locator('#idx-news-pos')).toHaveText('第2話 #1');

@@ -13,6 +13,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import * as storage from './storage';
+import { required } from './required';
 
 // Storage の最小実装（node には localStorage が無い）。
 function memoryStorage(): Storage {
@@ -103,7 +104,7 @@ describe('キー名を変えない', () => {
         storage.addBookmark({ ep: 1, sec: 2, scene: 0 }, 0.5, 2);
         expect(json('read')).toEqual(['01-02']);
         expect(new Set(json('reached') as string[])).toEqual(new Set(['01-02', 'vol01-af']));
-        expect((json('bookmarks') as { slot: number }[])[0].slot).toBe(2);
+        expect(required((json('bookmarks') as { slot: number }[])[0], 'しおり 0').slot).toBe(2);
     });
 });
 

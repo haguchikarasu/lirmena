@@ -34,7 +34,7 @@ const STORY: StoryData = [
     },
 ];
 const KEYS = ['01-01', '01-02', '02-01', '02-02', '02-03', '05-01', '05-02'];
-const parse = (k: string) => { const [ep, sec] = k.split('-').map(Number); return { ep, sec }; };
+const parse = (k: string) => { const [ep, sec] = k.split('-').map(Number); return { ep: required(ep, 'ep'), sec: required(sec, 'sec') }; };
 const at = (k: string, ratio = 0.4) => ({ ...parse(k), ratio });
 const front = (key: string, read: string[], auto: ReturnType<typeof at> | null) => isFrontier(parse(key).ep, parse(key).sec, read, auto, STORY);
 // どのページが最前線かを列挙する（判定表を読みやすくする）
@@ -93,7 +93,7 @@ describe('isFrontier（最前線か）', () => {
                 const pointKey = required(KEYS.find((k) => parse(k).ep === point.ep && parse(k).sec === point.sec), '再開地点のキー');
                 const max = Math.max(-1, ...read.map((k) => KEYS.indexOf(k)));
                 const expected = new Set([pointKey]);
-                if (max >= 0 && max + 1 < KEYS.length) expected.add(KEYS[max + 1]);
+                if (max >= 0 && max + 1 < KEYS.length) expected.add(required(KEYS[max + 1], '次のキー'));
                 expect(new Set(frontier(read, auto))).toEqual(expected);
             }
         }

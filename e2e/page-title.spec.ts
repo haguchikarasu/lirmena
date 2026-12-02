@@ -28,7 +28,7 @@ test.describe('ページごとのタイトル', () => {
             ['characters.html', `人物｜${WORK}`, `${BASE}characters.html`],
             ['map.html', `エシュカの地図｜${WORK}`, `${BASE}map.html`],
             ['glossary.html', `用語集｜${WORK}`, `${BASE}glossary.html`],
-        ]) {
+        ] as const) {
             await page.goto(`/lirmena/${path}`);
             await expect(page).toHaveTitle(title);
             expect(await og(page, 'og:title')).toBe(title);

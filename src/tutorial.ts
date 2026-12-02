@@ -509,7 +509,7 @@ function _figureHTML(kind: FigureKind): string {
 // _update(): void
 function _update(): void {
     if (!_el || !_popup) return;
-    const s = STEPS[_step];
+    const s = required(STEPS[_step], 'チュートリアルの手順');
     const last = _step === STEPS.length - 1;
     _el.badge.textContent = s.badge;
     _el.title.textContent = s.title;

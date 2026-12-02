@@ -16,6 +16,7 @@ import { setupRoutes, waitReader } from './_records';
 import { required } from '../src/core/required';
 
 const LABELS = ['目次へもどる', '栞を追加', 'チュートリアル', '人物', '地図', '用語', '設定', '共有'];
+const FIRST_LABEL = required(LABELS[0], '先頭のメニュー項目');
 
 const toggle = (page: Page) => page.locator('#menu-toggle');
 const panel = (page: Page) => page.locator('#menu-panel');
@@ -77,7 +78,7 @@ async function openByKeyboard(page: Page, key: 'Enter' | 'Space' = 'Enter'): Pro
     await expect(toggle(page)).toBeFocused();
     await page.keyboard.press(key);
     await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true');
-    await expect(item(page, LABELS[0])).toBeFocused();
+    await expect(item(page, FIRST_LABEL)).toBeFocused();
 }
 
 const isPopoverOpen = (page: Page): Promise<boolean> => panel(page).evaluate((el) => el.matches(':popover-open'));
@@ -109,7 +110,7 @@ test.describe('開閉', () => {
         expect(await focusInPanel(page), 'マウスで開いたらフォーカスは項目に入らない').toBe(false);
 
         await page.keyboard.press('ArrowDown');
-        await expect(item(page, LABELS[0])).toBeFocused();
+        await expect(item(page, FIRST_LABEL)).toBeFocused();
     });
 
     test('M3 Enter で開くと先頭の「目次へもどる」にフォーカスが入る（Space でも）', async ({ page }) => {
@@ -121,7 +122,7 @@ test.describe('開閉', () => {
         await expect(toggle(page)).toBeFocused();
         await page.keyboard.press('Space');
         await expect(toggle(page)).toHaveAttribute('aria-expanded', 'true');
-        await expect(item(page, LABELS[0])).toBeFocused();
+        await expect(item(page, FIRST_LABEL)).toBeFocused();
     });
 });
 
@@ -155,7 +156,7 @@ test.describe('開いている間のキー', () => {
         await leaveOpening(page);
         await openByMouse(page);
         await page.keyboard.press('ArrowDown');
-        await expect(item(page, LABELS[0])).toBeFocused();
+        await expect(item(page, FIRST_LABEL)).toBeFocused();
 
         await page.keyboard.press('Escape');
         await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false');

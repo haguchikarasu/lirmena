@@ -46,7 +46,7 @@ describe('地図の SVG とサイトの CSS の写し', () => {
         const palette = read('./styles/_palette.css');
         const light = (/\[data-paper="light"\]\s*\{([^}]*)\}/.exec(palette))?.[1] ?? '';
         const pick = (src: string, name: string): string | undefined =>
-            (new RegExp(`${name}:\\s*(#[0-9a-f]{6})`, 'i').exec(src))?.[1].toLowerCase();
+            (new RegExp(`${name}:\\s*(#[0-9a-f]{6})`, 'i').exec(src))?.[1]?.toLowerCase();
         expect(pick(style, '--m-paper')).toBe(pick(light, '--surface'));
         expect(pick(style, '--m-ink')).toBe(pick(light, '--ink'));
     });
@@ -71,7 +71,7 @@ describe('地図の SVG とサイトの CSS の写し', () => {
 
     it('CSS は地図のルートの中に閉じている（ページに埋めても外へ漏れない）', () => {
         // 規則のセレクタはすべて svg#eshka-map を含む
-        const selectors = style.split('}').map((r) => r.split('{')[0].trim()).filter(Boolean);
+        const selectors = style.split('}').map((r) => (r.split('{')[0] ?? '').trim()).filter(Boolean);
         for (const sel of selectors) {
             for (const part of sel.split(',')) expect(part).toContain('svg#eshka-map');
         }

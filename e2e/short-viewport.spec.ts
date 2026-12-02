@@ -146,7 +146,7 @@ async function settle(page: Page): Promise<void> {
         const deadline = performance.now() + 5000;
         for (;;) {
             const running = document.getAnimations().filter((a) => {
-                const t = a.effect?.getComputedTiming?.();
+                const t = a.effect?.getComputedTiming();
                 return a.playState === 'running' && t && Number.isFinite(Number(t.endTime));
             });
             if (!running.length || performance.now() > deadline) break;

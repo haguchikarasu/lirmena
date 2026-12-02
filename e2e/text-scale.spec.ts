@@ -11,6 +11,7 @@
 
 import { test, expect } from './_fixtures';
 import type { Page } from '@playwright/test';
+import { required } from '../src/core/required';
 
 const TOC = '/lirmena/';
 const READER = '/lirmena/contents/01-01.html';
@@ -71,7 +72,8 @@ test('2 倍・スマホ幅の目次：上の帯のボタンの字が出ず、ボ
         expect(r.r).toBeLessThanOrEqual(SP.width);
         expect(r.t).toBeGreaterThanOrEqual(0);
     }
-    const [a, b] = rects;
+    const a = required(rects[0], '1 つ目の矩形');
+    const b = required(rects[1], '2 つ目の矩形');
     const apart = a.r <= b.l || b.r <= a.l || a.b <= b.t || b.b <= a.t;
     expect(apart).toBe(true);
 });
@@ -142,7 +144,10 @@ test('2 倍・スマホ幅の人物：顔の下の名前が隣の名前に重な
         return { text: el.textContent ?? '', l: Math.min(r.left, t.left), r: Math.max(r.right, t.right) };
     }));
     expect(names.length).toBeGreaterThan(2);
-    const overlaps = names.slice(1).map((n, i) => ({ pair: `${names[i].text}｜${n.text}`, by: Math.round(names[i].r - n.l) })).filter((o) => o.by > 0);
+    const overlaps = names.slice(1).map((n, i) => {
+        const prev = required(names[i], '直前の名前');
+        return { pair: `${prev.text}｜${n.text}`, by: Math.round(prev.r - n.l) };
+    }).filter((o) => o.by > 0);
     expect(overlaps).toEqual([]);
 });
 

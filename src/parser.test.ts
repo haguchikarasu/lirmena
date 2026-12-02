@@ -11,19 +11,20 @@
 
 import { describe, it, expect } from "vitest";
 import { parse, type TextNode } from "./parser";
+import { required } from "./core/required";
 
 // @@BG タグを含まない本文を tokenize 結果（TextNode[]）に変換する
 function nodesOf(text: string): TextNode[] {
   const scenes = parse(text);
   expect(scenes).toHaveLength(1);
-  return scenes[0].content as TextNode[];
+  return required(scenes[0], 'シーン 0').content as TextNode[];
 }
 
 // 背景遷移タグ1つだけの本文を parse し、そのタグが作るシーンを返す
 function sceneOf(tag: string) {
   const scenes = parse(`${tag}\n本文`);
   expect(scenes).toHaveLength(1);
-  return scenes[0];
+  return required(scenes[0], 'シーン 0');
 }
 
 describe("parser 傍点（emphasis）", () => {
@@ -67,7 +68,7 @@ describe("parser 傍点（emphasis）", () => {
 
   it("傍点は行数（lineCount）に算入しない", () => {
     const scenes = parse("《《あ》》\n《《い》》");
-    expect(scenes[0].lineCount).toBe(1); // \n 1つ分のみ
+    expect(required(scenes[0], 'シーン 0').lineCount).toBe(1); // \n 1つ分のみ
   });
 });
 
@@ -79,9 +80,9 @@ describe("parser @@BG@@ 境界の改行（タグを跨ぐ空行）", () => {
     const scenes = parse("本文1\n@@BG@@\n\n本文2");
     expect(scenes).toHaveLength(2);
     // 直前シーンは末尾の改行を持ち越さず本文のみ
-    expect(scenes[0].content as TextNode[]).toEqual([{ type: "text", value: "本文1" }]);
+    expect(required(scenes[0], 'シーン 0').content as TextNode[]).toEqual([{ type: "text", value: "本文1" }]);
     // before(1)+after(2)-1 = 2 本の改行 → blank（空行）として後続シーン先頭に残る
-    expect(scenes[1].content as TextNode[]).toEqual([
+    expect(required(scenes[1], 'シーン 1').content as TextNode[]).toEqual([
       { type: "blank" },
       { type: "text", value: "本文2" },
     ]);
@@ -90,9 +91,9 @@ describe("parser @@BG@@ 境界の改行（タグを跨ぐ空行）", () => {
   it("空行なし（タグの行のみ）は単独の br になり空行を作らない", () => {
     const scenes = parse("本文1\n@@BG@@\n本文2");
     expect(scenes).toHaveLength(2);
-    expect(scenes[0].content as TextNode[]).toEqual([{ type: "text", value: "本文1" }]);
+    expect(required(scenes[0], 'シーン 0').content as TextNode[]).toEqual([{ type: "text", value: "本文1" }]);
     // before(1)+after(1)-1 = 1 本 → br（空行ではない）
-    expect(scenes[1].content as TextNode[]).toEqual([
+    expect(required(scenes[1], 'シーン 1').content as TextNode[]).toEqual([
       { type: "br" },
       { type: "text", value: "本文2" },
     ]);
@@ -101,8 +102,8 @@ describe("parser @@BG@@ 境界の改行（タグを跨ぐ空行）", () => {
   it("行中のタグ（前後に改行なし）は空行を生まずインライン分割する", () => {
     const scenes = parse("本文1@@BG@@本文2");
     expect(scenes).toHaveLength(2);
-    expect(scenes[0].content as TextNode[]).toEqual([{ type: "text", value: "本文1" }]);
-    expect(scenes[1].content as TextNode[]).toEqual([{ type: "text", value: "本文2" }]);
+    expect(required(scenes[0], 'シーン 0').content as TextNode[]).toEqual([{ type: "text", value: "本文1" }]);
+    expect(required(scenes[1], 'シーン 1').content as TextNode[]).toEqual([{ type: "text", value: "本文2" }]);
   });
 
   it("跨ぎ空行があってもシーン全体の総改行数（lineCount 合計）は保存される", () => {

@@ -24,6 +24,10 @@ import type { StoryData } from './types';
 import { required } from './core/required';
 import { runInNewContext } from 'node:vm';
 
+// story の i 番目の vol・vol の i 番目の ep を取る（無ければ throw）
+const volOf = (story: StoryData, i: number): StoryData[number] => required(story[i], `vol 配列の ${i} 番目`);
+const epOf = (vol: StoryData[number], i: number): StoryData[number]['episodes'][number] => required(vol.episodes[i], `episodes の ${i} 番目`);
+
 // 本番相当の 4vol 構成（全 sec published=true にして最大読破位置の計算をシンプルにする）
 // vol1: ep1[1,2], ep2[1], ep3[1], ep4[1,2]  ← 末尾 "04-02"
 // vol2: ep5[1], ep6[1], ep7[1,2]            ← 末尾 "07-02"
@@ -124,17 +128,17 @@ describe('computeStoryStage — 最大読破位置＋次巻冒頭公開の判定
     describe('次巻冒頭 sec1 未公開ゲート', () => {
         // vol2 冒頭 ep5 sec1 が未公開のバリアント
         const NEXT_CLOSED: StoryData = [
-            STORY[0],
+            volOf(STORY, 0),
             {
-                ...STORY[1],
+                ...volOf(STORY, 1),
                 episodes: [
                     { id: 5, title: 'ep5', sections: [{ id: 1, published: false }] }, // 冒頭未公開
-                    STORY[1].episodes[1],
-                    STORY[1].episodes[2],
+                    epOf(volOf(STORY, 1), 1),
+                    epOf(volOf(STORY, 1), 2),
                 ],
             },
-            STORY[2],
-            STORY[3],
+            volOf(STORY, 2),
+            volOf(STORY, 3),
         ];
 
         it('vol1 末尾 read でも vol2 冒頭 sec1 未公開なら stage 1 のまま', () => {
@@ -177,17 +181,17 @@ describe('computeStoryStage — 最大読破位置＋次巻冒頭公開の判定
         // order Map に載らないため maxReadPos が公開範囲を超えない。
         const WITH_UNPUBLISHED: StoryData = [
             {
-                ...STORY[0],
+                ...volOf(STORY, 0),
                 episodes: [
-                    STORY[0].episodes[0],
+                    epOf(volOf(STORY, 0), 0),
                     { id: 2, title: 'ep2', sections: [{ id: 1, published: true }, { id: 4, published: false }] },
-                    STORY[0].episodes[2],
-                    STORY[0].episodes[3],
+                    epOf(volOf(STORY, 0), 2),
+                    epOf(volOf(STORY, 0), 3),
                 ],
             },
-            STORY[1],
-            STORY[2],
-            STORY[3],
+            volOf(STORY, 1),
+            volOf(STORY, 2),
+            volOf(STORY, 3),
         ];
 
         it('未公開 sec の read キー "02-04" は無視される → stage 上げない', () => {
@@ -203,10 +207,10 @@ describe('computeStoryStage — 最大読破位置＋次巻冒頭公開の判定
     describe('未執筆 vol / 途中 vol 未公開の境界', () => {
         // vol1 と vol2 まで定義、vol3・vol4 は episodes=[]（未執筆）
         const PARTIAL: StoryData = [
-            STORY[0],
-            STORY[1],
-            { ...STORY[2], episodes: [] },
-            { ...STORY[3], episodes: [] },
+            volOf(STORY, 0),
+            volOf(STORY, 1),
+            { ...volOf(STORY, 2), episodes: [] },
+            { ...volOf(STORY, 3), episodes: [] },
         ];
 
         it('vol1 末尾 read → stage 2（vol2 は公開済み）', () => {
@@ -232,7 +236,7 @@ describe('computeStoryStage — 最大読破位置＋次巻冒頭公開の判定
         });
 
         it('volume 順不同の story を渡しても volume 昇順で判定される（引数順序に非依存）', () => {
-            const shuffled: StoryData = [STORY[3], STORY[0], STORY[2], STORY[1]];
+            const shuffled: StoryData = [volOf(STORY, 3), volOf(STORY, 0), volOf(STORY, 2), volOf(STORY, 1)];
             expect(computeStoryStage([VOL1_LAST], shuffled)).toBe(2);
         });
     });
@@ -273,7 +277,7 @@ describe('computeStoryStage — 純関数の非破壊性', () => {
     });
 
     it('呼び出し後に story 配列の順序と内容が変わらない（[...story].sort の非破壊性）', () => {
-        const shuffled: StoryData = [STORY[3], STORY[0], STORY[2], STORY[1]];
+        const shuffled: StoryData = [volOf(STORY, 3), volOf(STORY, 0), volOf(STORY, 2), volOf(STORY, 1)];
         const beforeVolumes = shuffled.map(v => v.volume);
         const beforeSnapshot = structuredClone(shuffled);
         computeStoryStage([VOL1_LAST], shuffled);
@@ -310,7 +314,7 @@ const RESUME_STORY: StoryData = [
     },
 ];
 const PUBLISHED_KEYS = ['01-01', '01-02', '02-01', '02-02', '02-03', '05-01', '05-02'];
-const parseKey = (k: string) => { const [ep, sec] = k.split('-').map(Number); return { ep, sec }; };
+const parseKey = (k: string) => { const [ep, sec] = k.split('-').map(Number); return { ep: required(ep, 'ep'), sec: required(sec, 'sec') }; };
 const at = (key: string, ratio = 0.4) => ({ ...parseKey(key), ratio });
 
 describe('resolveResumePoint（「続きから読む」の地点）', () => {
@@ -461,8 +465,8 @@ describe('buildStageTable / embedStageTable', () => {
 
     it('次巻の冒頭が未公開なら空（読者の stage は上がらない）', () => {
         const story: StoryData = [
-            RESUME_STORY[0],
-            { ...RESUME_STORY[1], episodes: [{ id: 5, title: 'c', sections: [{ id: 1, published: false }] }] },
+            volOf(RESUME_STORY, 0),
+            { ...volOf(RESUME_STORY, 1), episodes: [{ id: 5, title: 'c', sections: [{ id: 1, published: false }] }] },
         ];
         expect(buildStageTable(story)).toEqual({});
     });

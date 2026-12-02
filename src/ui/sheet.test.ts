@@ -11,7 +11,7 @@
  *   **jsdom には closedBy も無いので、背景クリックのテストは「closedby 未対応のブラウザで手書きの判定が閉じる」ことの検査になる。
  *   この判定（init の背景の click リスナー）を消すとここが赤になる。**
  *   jsdom の getBoundingClientRect は全部 0 なので、器の矩形は vi.spyOn で与える（画面の下に貼り付いた板：
- *   style.height が入っていればその値、無ければ初期の高さ）。window.matchMedia は無いので代用を置き、PC 幅
+ *   style.height が入っていればその値、無ければ初期の高さ）。window.matchMedia は全体の代用（test-support/match-media-stub）が常に偽を返すので、ここで上書きして PC 幅
  *   （(min-width: 901px)）の真／偽を切り替える。setPointerCapture も無い（本体は try で包んでいる）。
  *   Event.timeStamp と window.innerHeight は Object.defineProperty で与える。画面の高さは 800px とする。
  */
@@ -59,7 +59,7 @@ function drag(el: Element, y0: number, moves: [number, number][], finish: 'up' |
     const d = required(el.closest('dialog'), 'dialog');
     pointer(el, 'pointerdown', y0, 0);
     for (const [y, t] of moves) pointer(d, 'pointermove', y, t);
-    const last = moves.length ? moves[moves.length - 1] : [y0, 0];
+    const last: [number, number] = moves[moves.length - 1] ?? [y0, 0];
     pointer(d, finish === 'up' ? 'pointerup' : 'pointercancel', last[0], finishT ?? last[1] + 10);
 }
 
@@ -69,6 +69,7 @@ function slowDrag(el: Element, dy: number): void {
 }
 
 const tick = () => new Promise<void>((r) => { setTimeout(r, 0); });
+const origMatchMedia = Object.getOwnPropertyDescriptor(window, 'matchMedia');   // 全体の代用（test-support/match-media-stub）
 
 beforeEach(() => {
     restoreStub = installDialogStub();
@@ -92,7 +93,7 @@ beforeEach(() => {
 afterEach(() => {
     restoreStub();
     vi.restoreAllMocks();
-    delete (window as unknown as { matchMedia?: unknown }).matchMedia;
+    if (origMatchMedia) Object.defineProperty(window, 'matchMedia', origMatchMedia);   // 全体の代用に戻す
     if (origInnerHeight) Object.defineProperty(window, 'innerHeight', origInnerHeight);
     document.body.innerHTML = '';
 });

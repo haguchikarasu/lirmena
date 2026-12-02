@@ -148,8 +148,8 @@ function _emit(container: HTMLElement): void {
     const centers: number[] = [];
     const rects: { left: number; right: number }[] = [];
     let textStart = Infinity, textEnd = -Infinity; // 進行軸座標の最小/最大（縦書き=左右端／横書き=上下端）
-    for (let k = 0; k < n; k++) {
-      const r = scenes[k].getBoundingClientRect();
+    for (const scene of Array.from(scenes).slice(0, n)) {
+      const r = scene.getBoundingClientRect();
       // シーン矩形を進行軸へ投影（縦書き=[left,right]／横書き=[top,bottom]）。純関数の rects は {left=lo, right=hi} で受ける。
       const lo = axis.isReverse() ? r.left : r.top;
       const hi = axis.isReverse() ? r.right : r.bottom;
@@ -169,9 +169,9 @@ function _emit(container: HTMLElement): void {
     const approach = anchorRatio * axis.getClientSize(container);
     const leadWindow = Math.min(CROSSFADE_PX, Math.max(0, approach));
     const opacities = layerOpacities(centers, anchor, CROSSFADE_PX, reverse, boundaries, leadEdge, leadWindow);
-    for (let k = 0; k < _layers.length; k++) {
-      _layers[k].style.opacity = String(k < opacities.length ? opacities[k] : 0);
-    }
+    _layers.forEach((layer, k) => {
+      layer.style.opacity = String(opacities[k] ?? 0); // シーンより多いレイヤーは出さない
+    });
     // 暗幕は #bg-stack::after の1枚だけなので、見えているレイヤーの dim を不透明度で加重平均して1つの値にする。
     dim = blendDim(_specs.map((s) => s.bgDim ?? DIM_DEFAULT), opacities, DIM_DEFAULT);
     currentScene = deriveCurrentScene(computeP(centers, anchor, reverse), n);
@@ -237,9 +237,10 @@ function _setSrc(k: number, low = false): void {
   if (_loaded.has(k)) return;
   _loaded.add(k);
   const spec = _specs[k];
-  if (!spec.bgFile) return; // 黒背景：src を持たない
-  if (low) _layers[k].setAttribute('fetchpriority', 'low');
-  _layers[k].src = `${import.meta.env.BASE_URL}${buildBgUrl(_source, spec.bgFile)}`;
+  const layer = _layers[k];
+  if (!spec?.bgFile || !layer) return; // 黒背景：src を持たない
+  if (low) layer.setAttribute('fetchpriority', 'low');
+  layer.src = `${import.meta.env.BASE_URL}${buildBgUrl(_source, spec.bgFile)}`;
 }
 
 // 背景画像 URL のパス組み立て（BASE_URL 抜き＝呼び出し側で連結する）。純関数・DOM 非依存。
@@ -262,18 +263,19 @@ export function buildBgUrl(source: BgSource, file: string): string {
 // computeP(centers: number[], anchorX: number, reverse: boolean): number
 export function computeP(centers: number[], anchorX: number, reverse: boolean): number {
   const n = centers.length;
-  if (n <= 1) return 0;
   // 読書が進むほど増加する座標系に正規化する（x_k は k 昇順で単調増加）。
   const sign = reverse ? 1 : -1;
   const ax = sign * anchorX;
   const x = centers.map((c) => sign * c);
+  const first = x[0], last = x[n - 1];
+  if (n <= 1 || first === undefined || last === undefined) return 0;
 
-  if (ax <= x[0]) return 0;
-  if (ax >= x[n - 1]) return n - 1;
-  for (let k = 0; k < n - 1; k++) {
-    if (ax >= x[k] && ax <= x[k + 1]) {
-      const span = x[k + 1] - x[k];
-      return span > 0 ? k + (ax - x[k]) / span : k;
+  if (ax <= first) return 0;
+  if (ax >= last) return n - 1;
+  for (const [k, [lo, hi]] of _pairs(x).entries()) {
+    if (ax >= lo && ax <= hi) {
+      const span = hi - lo;
+      return span > 0 ? k + (ax - lo) / span : k;
     }
   }
   return n - 1;
@@ -284,11 +286,19 @@ export function computeP(centers: number[], anchorX: number, reverse: boolean): 
 // vertical-rl（先頭が右）も方向反転も扱える。rects が 0〜1 枚なら境界は無いので []。
 // sceneEdges(rects: { left: number; right: number }[]): number[]
 export function sceneEdges(rects: { left: number; right: number }[]): number[] {
-  const out: number[] = [];
-  for (let k = 0; k < rects.length - 1; k++) {
-    const a = rects[k], b = rects[k + 1];
+  return _pairs(rects).map(([a, b]) => {
     const aRight = (a.left + a.right) / 2 > (b.left + b.right) / 2; // a が高い x 側＝先に読む側か
-    out.push(aRight ? (a.left + b.right) / 2 : (a.right + b.left) / 2);
+    return aRight ? (a.left + b.right) / 2 : (a.right + b.left) / 2;
+  });
+}
+
+// 隣り合う 2 つずつの組（長さ arr.length-1）。0〜1 個なら []。
+function _pairs<T>(arr: readonly T[]): [T, T][] {
+  const out: [T, T][] = [];
+  for (const [k, a] of arr.entries()) {
+    const b = arr[k + 1];
+    if (b === undefined) break; // 末尾＝次が無い
+    out.push([a, b]);
   }
   return out;
 }
@@ -316,7 +326,7 @@ export function layerOpacities(centers: number[], anchorX: number, windowPx: num
   // 境界 b[k]（layer k と k+1 の間・長さ n-1）。明示境界が無効なら隣接中心の中点を使う。
   const b = boundaries?.length === n - 1
     ? boundaries.map((v) => sign * v)
-    : Array.from({ length: n - 1 }, (_, k) => (x[k] + x[k + 1]) / 2);
+    : _pairs(x).map(([p, q]) => (p + q) / 2);
 
   // 先頭の黒い恒久余白を表現する仮想境界（要件 06-3）。leadEdge があれば先頭レイヤーのフェードアップに使う。
   const leadB = leadEdge !== undefined ? sign * leadEdge : undefined;
@@ -327,11 +337,13 @@ export function layerOpacities(centers: number[], anchorX: number, windowPx: num
   const out: number[] = [];
   for (let k = 0; k < n; k++) {
     // 手前（境界 b[k-1]）からのフェードイン／先（境界 b[k]）へのフェードアウト。端は隣接が無いので 1。
+    // b の長さは n-1 なので、手前の境界が無い＝先頭（k = 0）、先の境界が無い＝末尾（k = n-1）。
     // ただし先頭レイヤーは leadB があれば「余白（黒）→読み始め辺で全表示」に切り替える（leadEdge の手前 leadW で立ち上げる）。
-    const fadeIn = k > 0
-      ? clamp01((ax - (b[k - 1] - half)) / (2 * half))
+    const before = b[k - 1], after = b[k];
+    const fadeIn = before !== undefined
+      ? clamp01((ax - (before - half)) / (2 * half))
       : (leadB !== undefined ? clamp01((ax - (leadB - leadW)) / leadW) : 1);
-    const fadeOut = k < n - 1 ? clamp01(((b[k] + half) - ax) / (2 * half)) : 1;
+    const fadeOut = after !== undefined ? clamp01(((after + half) - ax) / (2 * half)) : 1;
     out.push(Math.min(fadeIn, fadeOut));
   }
   return out;
@@ -347,13 +359,13 @@ export function layerOpacities(centers: number[], anchorX: number, windowPx: num
 // dims と opacities の長さが違うときは短いほうまでを見る。
 // blendDim(dims: number[], opacities: number[], fallback: number): number
 export function blendDim(dims: number[], opacities: number[], fallback: number): number {
-  const n = Math.min(dims.length, opacities.length);
   let sum = 0, acc = 0;
-  for (let k = 0; k < n; k++) {
-    const w = opacities[k];
+  for (const [k, w] of opacities.entries()) {
+    const d = dims[k];
+    if (d === undefined) break; // 短いほうまで
     if (!(w > 0)) continue;
     sum += w;
-    acc += w * dims[k];
+    acc += w * d;
   }
   if (sum <= 0) return fallback;
   return acc / sum;

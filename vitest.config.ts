@@ -11,6 +11,8 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     include: ['src/**/*.test.ts'],
+    // jsdom に無い window.matchMedia の代用を全テストに置く（本体は matchMedia がある前提で書く。中身は代用のファイルの冒頭）
+    setupFiles: ['src/test-support/match-media-stub.ts'],
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html'],

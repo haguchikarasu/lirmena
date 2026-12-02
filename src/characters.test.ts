@@ -106,17 +106,17 @@ describe('render — 巻の選択', () => {
     it('切り替えても、選んでいた人がその巻にいれば同じ人のまま', () => {
         const el = document.createElement('section');
         render(el, _data(), 2);
-        el.querySelectorAll<HTMLButtonElement>('.cv-face')[1].click();   // 2 巻の乙
+        required(el.querySelectorAll<HTMLButtonElement>('.cv-face')[1], '顔 1').click();   // 2 巻の乙
         expect(_who(el)).toBe('乙');
         _vol(el, 1).click();
         expect(_who(el)).toBe('乙');
-        expect(el.querySelectorAll('.cv-face')[1].getAttribute('aria-pressed')).toBe('true');   // 1 巻では 2 人目
+        expect(required(el.querySelectorAll('.cv-face')[1], '顔 1').getAttribute('aria-pressed')).toBe('true');   // 1 巻では 2 人目
     });
 
     it('選んでいた人がその巻にいなければ先頭の人', () => {
         const el = document.createElement('section');
         render(el, _data(), 2);
-        el.querySelectorAll<HTMLButtonElement>('.cv-face')[2].click();   // 丁（2 巻だけ）
+        required(el.querySelectorAll<HTMLButtonElement>('.cv-face')[2], '顔 2').click();   // 丁（2 巻だけ）
         _vol(el, 1).click();
         expect(_who(el)).toBe('甲');
     });
@@ -145,7 +145,7 @@ describe('render — 見ている巻と人（「ページで開く」で引き�
         const el = document.createElement('section');
         const seen: CharacterView[] = [];
         render(el, _data(), 2, { onChange: v => seen.push(v) });
-        el.querySelectorAll<HTMLButtonElement>('.cv-face')[1].click();
+        required(el.querySelectorAll<HTMLButtonElement>('.cv-face')[1], '顔 1').click();
         required([...el.querySelectorAll<HTMLButtonElement>('.cv-vol')].find(b => b.textContent === '1巻'), '1巻のボタン').click();
         expect(seen).toEqual([{ vol: 2, name: '丙' }, { vol: 2, name: '乙' }, { vol: 1, name: '乙' }]);
     });

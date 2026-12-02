@@ -3,8 +3,11 @@
  * 責務: story.json の整合を検査する純関数群。build 時（vite.config.ts の pages() プラグイン。
  *       config() フックなので build / dev / preview の全経路で走る。build と preview は違反で止め、dev は止めずに表示する）と
  *       test 時（src/story-integrity.test.ts）で同じ関数を共有する。
- * export: validateStory(story: StoryData): string[]     — 純データ検査 (a)〜(h) + (j)(k)(k')(l)(m)(n)(p)
- *         validateStoryFiles(story, opts): string[]    — (i)(o)(q)(r)〜(u) を含む合成版（fs 実在・characters.json の中身・本文の読み込みを opts で注入）
+ * export: validateStory(raw: unknown): string[]       — 純データ検査 (v) → (a)〜(h) + (j)(k)(k')(l)(m)(n)(p)
+ *         validateStoryFiles(raw: unknown, opts): string[] — (i)(o)(q)(r)〜(u) を含む合成版（fs 実在・characters.json の中身・本文の読み込みを opts で注入）
+ *         isStoryData(raw: unknown): raw is StoryData  — (v) の形の検査を通るか（JSON.parse の結果を StoryData として使う前に確かめる）
+ *         入力は JSON.parse の結果そのもの（unknown）。型を StoryData と決めつけて受けると、検査する当の物を
+ *         「正しい形」と仮定することになり、"true" のような文字列の published を型の上で見落とす。
  * 依存: 型（StoryData / Volume / PreviewSpec）と volumes.ts の MAX_STORY_STAGE（(m) で参照）、
  *       core/theme.ts の素材の規約（(q) で参照）、core/chara.ts の人物の画像の規約（(o) で参照）、core/preview.ts の「実効的に preview が有効か」（(e)(k)(k')(l)。目次と共有）、
  *       core/body-syntax.ts の本文の記法の検査（(s)(t)(u)）のみ。
@@ -74,8 +77,13 @@
  *       リテラルに戻すので、公開する本文はここで止める
  *   (u) story.json に載っている**全本文**（sec とあとがき。公開済みかどうかを問わない）に制作用のスタブタグ
  *       @@BG:stub=…@@ が無い（スタブは dev でだけ使い、main の public/ には置かない運用。作者の決定 2026-12-02）
+ *   (v) 形（最初に見る）：最上位が配列、各 vol・ep・sec が型 Volume / Episode / EpisodeSection / Afterword の欄を
+ *       正しい型で持つ（整数・文字列・真偽値。published に "true" や 1 は書けない。任意の欄は書かなければよい）。
+ *       任意の欄のうち preview の形は (j)、扉の位置は (n)、scheduledAt の書式は (p)、撤廃した end は (h) のタグで
+ *       ここで出す。型に無い欄（撤去した heroCard など）は見ない。**形の違反があれば (v)(h)(j)(n)(p) だけを返し、
+ *       ほかの検査は走らせない**（形を仮定して読む検査が、崩れた値で例外を出したり誤った文を出したりしないため）
  *
- * 返り値：空配列なら整合。違反があれば人間可読なメッセージの配列（先頭に "(a)".."(u)" のタグ）。
+ * 返り値：空配列なら整合。違反があれば人間可読なメッセージの配列（先頭に "(a)".."(v)" のタグ）。
  * 呼び出し側の運用：pages() プラグインは非空なら throw、テストは expect(errors).toEqual([]) 等。
  *
  * (q) が素材の実在を見てよいのは、対象を「その素材を表示しうるもの（公開済み sec を持つ巻・到達できる完結）」に
@@ -83,12 +91,131 @@
  * (q) は dev サーバーの起動時だけ走る（素材を差し替えても再検査しない。(i) のあとがきと同じ割り切り）。
  */
 
-import type { StoryData, Volume, PreviewSpec } from './types';
+import type { StoryData, Volume, Episode, EpisodeSection, Afterword } from './types';
 import { MAX_STORY_STAGE } from './volumes';
 import { THEME_FILES, themeDir, type ThemeKey } from './core/theme';
 import { charaPath, faceImage } from './core/chara';
 import { hasEffectivePreview } from './core/preview';
 import { bgImageFiles, checkBodySyntax, hasStubTag } from './core/body-syntax';
+import { required } from './core/required';
+
+// ── (v) 形の検査 ─────────────────────────────────────────────
+// 欄 1 つの検査。正しければ null、崩れていれば違反の文（タグつき）。where は「vol1 ep2」のような場所の名前
+type FieldCheck = (value: unknown, where: string, field: string) => string | null;
+type Obj = Record<string, unknown>;
+
+const _isObj = (v: unknown): v is Obj => typeof v === 'object' && v !== null && !Array.isArray(v);
+const _int: FieldCheck = (v, where, field) =>
+    Number.isInteger(v) ? null : `(v) ${where}: ${field} は整数である必要がある`;
+const _str: FieldCheck = (v, where, field) =>
+    typeof v === 'string' ? null : `(v) ${where}: ${field} は文字列である必要がある`;
+const _bool: FieldCheck = (v, where, field) =>
+    typeof v === 'boolean' ? null : `(v) ${where}: ${field} は true か false である必要がある（"true" のような文字列や 1 は不可）`;
+// 任意の欄：書かれていなければ通す
+const _opt = (check: FieldCheck): FieldCheck => (v, where, field) => (v === undefined ? null : check(v, where, field));
+const _range: FieldCheck = (v, where, field) =>
+    Array.isArray(v) && v.length === 2 && v.every(n => Number.isInteger(n))
+        ? null
+        : `(v) ${where}: ${field} は整数 2 つの配列 [開始, 終了] である必要がある`;
+const _preview: FieldCheck = (v, where) => {
+    const reason = _validatePreviewShape(v);
+    return reason === null ? null : `(j) ${where}: ${reason}`;
+};
+const _cover = (keywords: readonly string[]): FieldCheck => (v, where, field) => {
+    const reason = _validateCoverPosition(v, keywords);
+    return reason === null ? null : `(n) ${where}: ${field} ${reason}`;
+};
+const _schedule: FieldCheck = (v, where, field) => {
+    const reason = _validateScheduledAt(v);
+    return reason === null ? null : `(p) ${where}: ${field} ${reason}`;
+};
+
+// 型の欄と検査の対応表。satisfies で型の欄と 1 対 1 にしてある＝型に欄を足して表に足し忘れると tsc が落ちる。
+// 配列の中身（episodes・sections）と入れ子（afterword）は下の _shape* が別に見るので、ここでは配列か・オブジェクトかだけ
+const SECTION_FIELDS = {
+    id: _int,
+    published: _bool,
+    scheduledAt: _opt(_schedule),
+} satisfies Record<keyof EpisodeSection, FieldCheck>;
+const EPISODE_FIELDS = {
+    id: _int,
+    title: _str,
+    coverFile: _opt(_str),
+    coverPositionX: _opt(_cover(['left', 'right'])),
+    coverPositionY: _opt(_cover(['top', 'bottom'])),
+    tocCoverPositionY: _opt(_cover([])),
+    sections: (v, where, field) => (Array.isArray(v) ? null : `(v) ${where}: ${field} は配列である必要がある`),
+    preview: _opt(_preview),
+} satisfies Record<keyof Episode, FieldCheck>;
+const AFTERWORD_FIELDS = {
+    published: _bool,
+} satisfies Record<keyof Afterword, FieldCheck>;
+const VOLUME_FIELDS = {
+    volume: _int,
+    epRange: _range,
+    afterword: (v, where, field) => (_isObj(v) ? null : `(v) ${where}: ${field} は { published: true/false } のオブジェクトである必要がある`),
+    episodes: (v, where, field) => (Array.isArray(v) ? null : `(v) ${where}: ${field} は配列である必要がある`),
+    preview: _opt(_preview),
+} satisfies Record<keyof Volume, FieldCheck>;
+
+// 表の欄を全部当てて違反を errors に積む
+function _checkFields(o: Obj, table: Record<string, FieldCheck>, where: string, errors: string[]): void {
+    for (const [field, check] of Object.entries(table)) {
+        const reason = check(o[field], where, field);
+        if (reason !== null) errors.push(reason);
+    }
+}
+
+// 場所の名前。番号の欄が整数ならそれを使い（vol1・ep2）、崩れていれば配列の何番目か（vol[0]・ep[1]）
+function _label(o: Obj, key: string, prefix: string, index: number): string {
+    const n = o[key];
+    return typeof n === 'number' && Number.isInteger(n) ? `${prefix}${n}` : `${prefix}[${index}]`;
+}
+
+function _shapeSection(s: unknown, where: string, errors: string[]): void {
+    if (!_isObj(s)) { errors.push(`(v) ${where}: sec はオブジェクトである必要がある`); return; }
+    _checkFields(s, SECTION_FIELDS, where, errors);
+    if ('end' in s) errors.push(`(h) ${where}: 撤廃済みの end フィールドが残っている`);
+}
+
+function _shapeEpisode(e: unknown, where: string, errors: string[]): void {
+    if (!_isObj(e)) { errors.push(`(v) ${where}: ep はオブジェクトである必要がある`); return; }
+    _checkFields(e, EPISODE_FIELDS, where, errors);
+    const sections = e.sections;
+    if (!Array.isArray(sections)) return;
+    sections.forEach((s: unknown, k) => {
+        _shapeSection(s, `${where} ${_isObj(s) ? _label(s, 'id', 'sec', k) : `sec[${k}]`}`, errors);
+    });
+}
+
+function _shapeVolume(v: unknown, index: number, errors: string[]): void {
+    if (!_isObj(v)) { errors.push(`(v) vol[${index}]: vol はオブジェクトである必要がある`); return; }
+    const where = _label(v, 'volume', 'vol', index);
+    _checkFields(v, VOLUME_FIELDS, where, errors);
+    if (_isObj(v.afterword)) _checkFields(v.afterword, AFTERWORD_FIELDS, `${where} afterword`, errors);
+    const episodes = v.episodes;
+    if (!Array.isArray(episodes)) return;
+    episodes.forEach((e: unknown, j) => {
+        _shapeEpisode(e, `${where} ${_isObj(e) ? _label(e, 'id', 'ep', j) : `ep[${j}]`}`, errors);
+    });
+}
+
+// 形を確かめ、通れば StoryData として返す。崩れていれば story は null で、errors に理由（(v)(h)(j)(n)(p)）
+function _readStory(raw: unknown): { story: StoryData | null; errors: string[] } {
+    if (!Array.isArray(raw)) {
+        return { story: null, errors: ['(v) story.json の最上位は vol の配列である必要がある'] };
+    }
+    const errors: string[] = [];
+    raw.forEach((v: unknown, i) => { _shapeVolume(v, i, errors); });
+    // 上で型 StoryData の全部の欄を確かめた（欄の一覧は satisfies で型と結んである）ので、ここで型を付けてよい
+    return errors.length > 0 ? { story: null, errors } : { story: raw as StoryData, errors };
+}
+
+// raw が (v) の形の検査を通るか。JSON.parse の結果を StoryData として使う前に呼ぶ（vite.config.ts・e2e）
+// isStoryData(raw: unknown): raw is StoryData
+export function isStoryData(raw: unknown): raw is StoryData {
+    return _readStory(raw).story !== null;
+}
 
 // preview フィールドの形式検査 (j)。null/配列/{}/text 型不一致を弾く。
 // **空文字（"" や空白のみ）は valid**：「preview 無し」と同義扱いにするため（事前配置テンプレ用途で
@@ -97,11 +224,10 @@ import { bgImageFiles, checkBodySyntax, hasStubTag } from './core/body-syntax';
 // 呼び出し側は「preview が定義されている」ことを確認してから呼ぶ（optional なので undefined は正常）。
 // 戻り値：型として正しい PreviewSpec なら null、不正なら人間可読な理由文字列。
 function _validatePreviewShape(preview: unknown): string | null {
-    if (typeof preview !== 'object' || preview === null || Array.isArray(preview)) {
+    if (!_isObj(preview)) {
         return 'preview は { text: string } 形式のオブジェクトである必要がある';
     }
-    const p = preview as Partial<PreviewSpec>;
-    if (typeof p.text !== 'string') {
+    if (typeof preview.text !== 'string') {
         return 'preview.text は string である必要がある';
     }
     return null;
@@ -119,14 +245,21 @@ function _validateCoverPosition(value: unknown, keywords: readonly string[]): st
     if (typeof value !== 'string') return `${allowed} の文字列である必要がある`;
     if (keywords.includes(value)) return null;
     const m = /^(\d+(?:\.\d+)?)%$/.exec(value);
-    if (m === null || parseFloat(m[1]) > 100) return `"${value}" は不正（${allowed} のみ）`;
+    if (m === null || parseFloat(required(m[1], '位置の数値')) > 100) return `"${value}" は不正（${allowed} のみ）`;
     return null;
 }
 
-// (a)〜(h) + (j)(k)(k')(l)(m)(n) の純データ検査。fs 非依存。
-// validateStory(story: StoryData): string[]
-export function validateStory(story: StoryData): string[] {
-    const errors: string[] = [];
+// (v) → (a)〜(h) + (j)(k)(k')(l)(m)(n)(p) の純データ検査。fs 非依存。形の違反があればそれだけを返す（(v) の説明）
+// validateStory(raw: unknown): string[]
+export function validateStory(raw: unknown): string[] {
+    const { story, errors } = _readStory(raw);
+    if (story === null) return errors;
+    _checkStory(story, errors);
+    return errors;
+}
+
+// 形を通った story の中身の検査（(a)〜(e')(k)(k')(l)(m) と (p) の消し忘れ）。違反を errors に積む
+function _checkStory(story: StoryData, errors: string[]): void {
 
     // (m) vol 数に対して stage の上限が足りているか（読破 stage の分 +1 する）
     if (story.length + 1 > MAX_STORY_STAGE) {
@@ -138,18 +271,20 @@ export function validateStory(story: StoryData): string[] {
     }
 
     // (c) vol は volume 昇順
-    for (let i = 1; i < story.length; i++) {
-        if (story[i - 1].volume >= story[i].volume) {
+    for (const [i, curr] of story.entries()) {
+        const prev = story[i - 1];
+        if (prev === undefined) continue; // 先頭は比べる相手が無い
+        if (prev.volume >= curr.volume) {
             errors.push(
-                `(c) vol[${i - 1}].volume=${story[i - 1].volume} >= vol[${i}].volume=${story[i].volume}：volume は昇順で並べること`
+                `(c) vol[${i - 1}].volume=${prev.volume} >= vol[${i}].volume=${curr.volume}：volume は昇順で並べること`
             );
         }
     }
 
     // (b) 隣接 vol の epRange が連続・非重複
-    for (let i = 1; i < story.length; i++) {
+    for (const [i, curr] of story.entries()) {
         const prev = story[i - 1];
-        const curr = story[i];
+        if (prev === undefined) continue;
         if (prev.epRange[1] + 1 !== curr.epRange[0]) {
             errors.push(
                 `(b) vol${prev.volume}.epRange[1]=${prev.epRange[1]} と vol${curr.volume}.epRange[0]=${curr.epRange[0]} が連続していない（隙間または重複）`
@@ -161,14 +296,11 @@ export function validateStory(story: StoryData): string[] {
         _checkVolumeInternal(vol, errors);
         _checkVolumeAfterword(vol, errors);
         _checkVolumePreview(vol, errors);
-        _checkVolumeCoverPosition(vol, errors);
         _checkVolumeSchedule(vol, errors);
     }
-
-    return errors;
 }
 
-// (a)(d)(h) — vol 個別のデータ整合
+// (a)(d) — vol 個別のデータ整合（(h) は形の検査で見る）
 function _checkVolumeInternal(vol: Volume, errors: string[]): void {
     const [lo, hi] = vol.epRange;
     const epIds = vol.episodes.map(e => e.id);
@@ -182,11 +314,11 @@ function _checkVolumeInternal(vol: Volume, errors: string[]): void {
     // (a) 連続性＋昇順チェック（末尾からの欠落は許容・中間の飛び／逆順は NG）。
     // 元の配列順を検査する：state.ts の _nextEpInList などが episodes の並び順で ep 遷移を計算するため、
     // ソート後に「連続していれば通す」だと [2, 1] のような逆順が通ってしまう＝runtime で ep 遷移が壊れる。
-    for (let i = 0; i < epIds.length; i++) {
+    for (const [i, id] of epIds.entries()) {
         const expected = lo + i;
-        if (epIds[i] !== expected) {
+        if (id !== expected) {
             errors.push(
-                `(a) vol${vol.volume}: episodes[${i}].id=${epIds[i]} が期待値 ep${expected} と不一致（epRange[0]=${lo} から昇順・連続で並べること／末尾からの欠落は許容）`
+                `(a) vol${vol.volume}: episodes[${i}].id=${id} が期待値 ep${expected} と不一致（epRange[0]=${lo} から昇順・連続で並べること／末尾からの欠落は許容）`
             );
             break;
         }
@@ -194,8 +326,9 @@ function _checkVolumeInternal(vol: Volume, errors: string[]): void {
 
     for (const ep of vol.episodes) {
         // (d) sections が id 昇順
-        for (let i = 1; i < ep.sections.length; i++) {
-            if (ep.sections[i - 1].id >= ep.sections[i].id) {
+        for (const [i, sec] of ep.sections.entries()) {
+            const prev = ep.sections[i - 1];
+            if (prev !== undefined && prev.id >= sec.id) {
                 errors.push(`(d) vol${vol.volume} ep${ep.id}: sections が id 昇順で並んでいない`);
                 break;
             }
@@ -210,12 +343,6 @@ function _checkVolumeInternal(vol: Volume, errors: string[]): void {
                     `(d) vol${vol.volume} ep${ep.id}: 未公開 sec の後に公開 sec が現れている（未公開 sec は末尾のみ許可）`
                 );
                 break;
-            }
-        }
-        // (h) 撤廃済み end フィールド検出
-        for (const sec of ep.sections) {
-            if ('end' in sec) {
-                errors.push(`(h) vol${vol.volume} ep${ep.id} sec${sec.id}: 撤廃済みの end フィールドが残っている`);
             }
         }
     }
@@ -233,7 +360,7 @@ function _checkVolumeAfterword(vol: Volume, errors: string[]): void {
 
     // (e) afterword.published=true → 全 ep 全 sec 公開 & epRange 全域が定義されている
     //     ＋完結 vol は**非空** preview を持てない（空 text preview は preview 無扱いで許容）
-    if (vol.afterword?.published === true) {
+    if (vol.afterword.published) {
         if (!allEpsFilled) {
             errors.push(`(e) vol${vol.volume}: afterword.published=true だが epRange 全域 [${lo}, ${hi}] が episodes に定義されていない`);
         }
@@ -257,7 +384,7 @@ function _checkVolumeAfterword(vol: Volume, errors: string[]): void {
         const allPublished = vol.episodes.every(
             ep => ep.sections.length > 0 && ep.sections.every(s => s.published)
         );
-        if (allPublished && vol.afterword?.published !== true) {
+        if (allPublished && !vol.afterword.published) {
             errors.push(`(e') vol${vol.volume}: 全 ep 全 sec が published=true なのに afterword.published が true でない`);
         }
     }
@@ -269,23 +396,7 @@ function _checkVolumeAfterword(vol: Volume, errors: string[]): void {
 // **空 text preview（`{ text: "" }` 等）は「preview 無し」と同義扱い**＝(k)(l)(k') の対象外
 // （事前配置テンプレ用途を許容する）。(e) の完結 vol 側は _checkVolumeAfterword が担当する。
 function _checkVolumePreview(vol: Volume, errors: string[]): void {
-    // (j) vol.preview の型検査（空文字は valid・null/配列/型不一致のみ弾く）
-    if (vol.preview !== undefined) {
-        const reason = _validatePreviewShape(vol.preview);
-        if (reason !== null) {
-            errors.push(`(j) vol${vol.volume}: ${reason}`);
-        }
-    }
-    // (j) ep.preview の型検査
-    for (const ep of vol.episodes) {
-        if (ep.preview !== undefined) {
-            const reason = _validatePreviewShape(ep.preview);
-            if (reason !== null) {
-                errors.push(`(j) vol${vol.volume} ep${ep.id}: ${reason}`);
-            }
-        }
-    }
-
+    // (j) の形（空文字は valid・null/配列/型不一致のみ弾く）は形の検査（VOLUME_FIELDS・EPISODE_FIELDS）が見る
     const volPreviewActive = hasEffectivePreview(vol.preview);
 
     // (k) 表示可能な ep（公開済み sec が1つ以上ある ep）を持つ vol は非空 vol.preview を持てない
@@ -313,23 +424,8 @@ function _checkVolumePreview(vol: Volume, errors: string[]): void {
     }
 }
 
-// (n) — ep 扉背景の位置指定（coverPositionX / coverPositionY）の形式検査
-function _checkVolumeCoverPosition(vol: Volume, errors: string[]): void {
-    for (const ep of vol.episodes) {
-        if (ep.coverPositionX !== undefined) {
-            const reason = _validateCoverPosition(ep.coverPositionX, ['left', 'right']);
-            if (reason !== null) errors.push(`(n) vol${vol.volume} ep${ep.id}: coverPositionX ${reason}`);
-        }
-        if (ep.coverPositionY !== undefined) {
-            const reason = _validateCoverPosition(ep.coverPositionY, ['top', 'bottom']);
-            if (reason !== null) errors.push(`(n) vol${vol.volume} ep${ep.id}: coverPositionY ${reason}`);
-        }
-        if (ep.tocCoverPositionY !== undefined) {
-            const reason = _validateCoverPosition(ep.tocCoverPositionY, []);
-            if (reason !== null) errors.push(`(n) vol${vol.volume} ep${ep.id}: tocCoverPositionY ${reason}`);
-        }
-    }
-}
+// (n) — ep 扉背景の位置指定（coverPositionX / coverPositionY / tocCoverPositionY）の形式検査は、形の検査
+// （EPISODE_FIELDS の _cover）が _validateCoverPosition で見る
 
 // (p) の形式検査。日本時間（+09:00）の ISO 8601 で、暦の上で実在する日時なら null、でなければ理由文字列。
 // 正規表現だけだと 2026-02-30 が通る＝Date に通して年月日時分秒が書いたとおりに戻るかで見る。
@@ -339,7 +435,8 @@ function _validateScheduledAt(value: unknown): string | null {
     if (typeof value !== 'string') return shape;
     const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?\+09:00$/.exec(value);
     if (m === null) return `"${value}" は不正（${shape}）`;
-    const [y, mo, d, h, mi, sec] = m.slice(1).map(v => (v === undefined ? 0 : Number(v)));
+    const num = (k: number): number => Number(m[k] ?? 0); // 秒（第 6 グループ）は省略できる＝0
+    const [y, mo, d, h, mi, sec] = [num(1), num(2), num(3), num(4), num(5), num(6)];
     // 日本時間の各値を UTC として組み立てて戻す（時差は固定なので +09:00 を外して比べてよい）
     const t = new Date(Date.UTC(y, mo - 1, d, h, mi, sec));
     const ok = t.getUTCFullYear() === y && t.getUTCMonth() === mo - 1 && t.getUTCDate() === d &&
@@ -347,16 +444,12 @@ function _validateScheduledAt(value: unknown): string | null {
     return ok ? null : `"${value}" は存在しない日時`;
 }
 
-// (p) — sec.scheduledAt の形式と「公開済み sec には書けない」
+// (p) — 「公開済み sec には scheduledAt を書けない」（書式は形の検査が SECTION_FIELDS の _schedule で見る）
 function _checkVolumeSchedule(vol: Volume, errors: string[]): void {
     for (const ep of vol.episodes) {
         for (const sec of ep.sections) {
-            if (sec.scheduledAt === undefined) continue;
-            const where = `(p) vol${vol.volume} ep${ep.id} sec${sec.id}`;
-            const reason = _validateScheduledAt(sec.scheduledAt);
-            if (reason !== null) errors.push(`${where}: scheduledAt ${reason}`);
-            if (sec.published) {
-                errors.push(`${where}: 公開済みなのに scheduledAt が残っている（公開したら消すこと）`);
+            if (sec.scheduledAt !== undefined && sec.published) {
+                errors.push(`(p) vol${vol.volume} ep${ep.id} sec${sec.id}: 公開済みなのに scheduledAt が残っている（公開したら消すこと）`);
             }
         }
     }
@@ -378,7 +471,7 @@ function _checkThemeFiles(story: StoryData, exists: (path: string) => boolean, e
         }
     }
     const last = story.length === 0 ? undefined : story.reduce((a, b) => (b.volume > a.volume ? b : a));
-    if (last?.afterword?.published === true) {
+    if (last?.afterword.published === true) {
         check('final', 'final', `最終巻 vol${last.volume} のあとがきが公開済み（物語完結の stage に到達できる）`);
     }
 }
@@ -495,16 +588,17 @@ function _checkBodies(story: StoryData, bodies: BodyAccess, errors: string[]): v
         if (text === null) continue;
         const label = `vol${vol.volume} あとがき`;
         if (hasStubTag(text)) errors.push(`(u) ${label}: 本文 public/${path} にスタブタグ @@BG:stub=…@@ が残っている`);
-        if (vol.afterword?.published === true) checkPublished(label, path, text, `vol${v}/`);
+        if (vol.afterword.published) checkPublished(label, path, text, `vol${v}/`);
     }
 }
 
 // (a)〜(u) の完全検査（ファイル実在検査と characters.json との整合、本文の検査を含む）。
 // fs 依存は呼び出し側に閉じ込める（exists 関数と読み込み済みの characters を注入する）。
 // themeFileExists・charaFileExists は public からの相対パス（例 "vol01/theme/logo.webp"・"chara/vol1_リッカ.avif"）を受ける。
-// validateStoryFiles(story, opts): string[]
+// 形の違反があればそれだけを返す（validateStory と同じ。characters.json・素材・本文は story の形を仮定して読むので見ない）。
+// validateStoryFiles(raw: unknown, opts): string[]
 export function validateStoryFiles(
-    story: StoryData,
+    raw: unknown,
     opts: {
         afterwordTxtExists: (vol: number) => boolean;
         themeFileExists: (path: string) => boolean;
@@ -514,7 +608,9 @@ export function validateStoryFiles(
         bodies?: BodyAccess;
     }
 ): string[] {
-    const errors = validateStory(story);
+    const { story, errors } = _readStory(raw);
+    if (story === null) return errors;
+    _checkStory(story, errors);
     _checkCharacters(story, opts.characters, opts.charaFileExists, errors);
     _checkThemeFiles(story, opts.themeFileExists, errors);
     if (opts.bodies !== undefined) _checkBodies(story, opts.bodies, errors);
@@ -522,7 +618,7 @@ export function validateStoryFiles(
     for (const vol of story) {
         const volStr = String(vol.volume).padStart(2, '0');
         // (i) afterword.published=true のとき txt 実在
-        if (vol.afterword?.published === true && !opts.afterwordTxtExists(vol.volume)) {
+        if (vol.afterword.published && !opts.afterwordTxtExists(vol.volume)) {
             errors.push(
                 `(i) vol${vol.volume}: afterword.published=true だが public/vol${volStr}/vol${volStr}-afterword.txt が存在しない`
             );

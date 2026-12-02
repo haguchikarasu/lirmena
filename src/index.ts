@@ -80,7 +80,8 @@ type StoryVolume = {
     episodes: Episode[];
     preview?: Preview;
 };
-type ContentChangelogEntry = { version: string; date: string; change: string; ep: number[]; sha: string[] };
+// ep と sha は ep に属さない変更では [] か省略（ops/content-update.md）。手で書く JSON なので、型も省略ありにしておく
+type ContentChangelogEntry = { version: string; date: string; change: string; ep?: number[]; sha?: string[] };
 type SiteChangelogEntry = { version: string; date: string; changes: string[] };
 // 節の位置（どの巻のどの話の何節か）
 type SecPos = { vol: number; ep: Episode; sec: number };
@@ -189,7 +190,7 @@ function renderCta(): void {
     if (!btn || !sub) return;
 
     const secs = publishedSecs(_story);
-    const latest = secs[secs.length - 1] as SecPos | undefined;
+    const latest = secs[secs.length - 1];
     const point = _resumePoint();
     const caught = latest !== undefined && storage.loadReadKeys().has(secKey(latest.ep.id, latest.sec));
     let state: 'first' | 'mid' | 'caught';
@@ -286,7 +287,7 @@ function renderNews(): void {
     const box = document.getElementById('idx-news') as HTMLAnchorElement | null;
     if (!box) return;
     const secs = publishedSecs(_story);
-    const latest = secs[secs.length - 1] as SecPos | undefined;
+    const latest = secs[secs.length - 1];
     box.hidden = !latest;
     if (!latest) return;
     box.href = secHref(latest.ep.id, latest.sec);
@@ -510,13 +511,15 @@ function _rebuildHeroGallery(stage: StoryStage): void {
     window.clearTimeout(_giveUpTimer);
     _settledPos = 0;
     while (track.children.length > 1) track.lastElementChild?.remove();
-    setSrc(img, _shots[0].url);
-    img.alt = `${_shots[0].label}の表紙`;
-    for (let i = 1; i < _shots.length; i++) {
+    const [current, ...past] = _shots;
+    if (current === undefined) return;   // stage は 1 以上なので来ない
+    setSrc(img, current.url);
+    img.alt = `${current.label}の表紙`;
+    for (const shot of past) {
         const slide = document.createElement('span');
         slide.className = 'idx-hero-slide';
         const im = document.createElement('img');
-        im.alt = `${_shots[i].label}の表紙`;
+        im.alt = `${shot.label}の表紙`;
         im.fetchPriority = 'low';
         slide.appendChild(im);
         track.appendChild(slide);
@@ -656,7 +659,7 @@ function initHeroGallery(): void {
 function initLayoutObservers(): void {
     const art = document.getElementById('idx-hero-art');
     if (art && 'IntersectionObserver' in window) {
-        new IntersectionObserver(([e]) => { document.body.dataset.pastHero = String(!e.isIntersecting); },
+        new IntersectionObserver((entries) => { for (const e of entries) document.body.dataset.pastHero = String(!e.isIntersecting); },
             { rootMargin: '-64px 0px 0px 0px' }).observe(art);
     }
     const side = document.getElementById('idx-side');
@@ -682,7 +685,7 @@ function renderStory(reached: Set<string>, read: Set<string>): void {
         const visibleEps = vol.episodes
             .map(ep => ({ ep, published: ep.sections.filter(s => s.published), hasPreview: hasEffectivePreview(ep.preview) }))
             .filter(x => x.published.length > 0 || x.hasPreview);
-        const hasAfterword = vol.afterword?.published === true;
+        const hasAfterword = vol.afterword.published;
         const hasVolPreview = hasEffectivePreview(vol.preview);
         if (visibleEps.length === 0 && !hasAfterword && !hasVolPreview) continue;
 
@@ -971,7 +974,7 @@ function refreshRecords(): void {
 
 // 3 つのタイルの href に今のクエリを付け直す（?dev の引き継ぎ＝作者の閲覧を計測させない）。story.json を待たない
 function initWorldLinks(): void {
-    for (const [id, page] of [['idx-world-chara', 'characters.html'], ['idx-world-map', 'map.html'], ['idx-world-glossary', 'glossary.html']]) {
+    for (const [id, page] of [['idx-world-chara', 'characters.html'], ['idx-world-map', 'map.html'], ['idx-world-glossary', 'glossary.html']] as const) {
         const link = document.getElementById(id);
         if (link instanceof HTMLAnchorElement) link.href = withQuery(page);
     }
@@ -1107,7 +1110,7 @@ function _renderContentChangelog(entries: ContentChangelogEntry[]): void {
         ver.className = 'cl-version';
         ver.textContent = `v${entry.version}`;
         header.appendChild(ver);
-        entry.ep.forEach((epNum, j) => {
+        (entry.ep ?? []).forEach((epNum, j) => {
             // sha は ep と同じ並びの前提だが手で後入れするので揃わないことがある。揃っていなければリンクにしない
             const sha = entry.sha?.[j] ?? '';
             let chip: HTMLElement;

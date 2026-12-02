@@ -201,7 +201,8 @@ function _refreshSlotLabels(): void {
         const detail = entry
             ? `第${entry.ep}話 #${entry.sec}（${_formatRatioPercent(entry.ratio)}）　${_formatSavedAt(entry.savedAt)}`
             : '空き';
-        if (_slotBtns[slot]) _slotBtns[slot].textContent = `スロット${slot}：${detail}`;
+        const btn = _slotBtns[slot];
+        if (btn) btn.textContent = `スロット${slot}：${detail}`;
     }
 }
 

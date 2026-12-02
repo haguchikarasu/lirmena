@@ -56,7 +56,7 @@ export function init(): void {
 // prefers-reduced-motion 時・オーバーレイ非存在時は即時遷移する。
 // leave(url: string): void
 export function leave(url: string): void {
-    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!_overlay || reduce) {
         location.href = url;
         return;

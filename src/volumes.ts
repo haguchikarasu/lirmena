@@ -11,7 +11,7 @@
  *         nextSecAfterMaxRead(read, story): { ep: number; sec: number } | null
  *         buildStageTable(story): Record<string, number>                 … 読破キー → 到達する stage（2 以上だけ）
  *         embedStageTable(html: string, story: StoryData): string        … 目次の HTML の印を上の表に置き換える（vite.config.ts が呼ぶ）
- * 依存: 型のみ（StoryData / Volume / SecKey）。DOM・localStorage・fetch 非依存。純関数（引数を破壊しない）。
+ * 依存: 型（StoryData / Volume / SecKey）と core/required だけ。DOM・localStorage・fetch 非依存。純関数（引数を破壊しない）。
  *
  * 物語進行段階（stage 1〜5）— 最大読破位置ベース：
  *   1: 初期。vol1 の最終公開 sec に達していない
@@ -51,6 +51,7 @@
  */
 
 import type { StoryData, Volume, SecKey } from './types';
+import { required } from './core/required';
 
 // 「続きから読む」の地点（要件 06-5「オートセーブ」）。
 //   autosave … オートセーブの位置（最大読破位置より先の公開 sec）。ratio へ復元する
@@ -82,17 +83,14 @@ export function computeStoryStage(read: SecKey[], story: StoryData): StoryStage 
     const order = _publishedOrder(story);
     const maxReadPos = _maxReadPos(read, order);
 
-    // 各 vol の最終公開 sec の通し番号（無ければ null）
-    const volLastPos = vols.map(v => _findVolLastPublishedPos(v, order));
-
     let stage = 1;
-    for (let i = 0; i < vols.length; i++) {
-        const last = volLastPos[i];
+    for (const [i, vol] of vols.entries()) {
+        const last = _findVolLastPublishedPos(vol, order);   // この vol の最終公開 sec の通し番号（無ければ null）
         if (last === null) break;              // この vol に公開 sec なし → 未確定で打ち切り
         if (maxReadPos < last) break;          // この vol の最終公開 sec に達していない
         const nextVol = vols[i + 1];
         if (nextVol && !_isNextVolFirstSecPublished(nextVol)) break; // 次巻冒頭 sec1 未公開
-        stage = vols[i].volume + 1;
+        stage = vol.volume + 1;
     }
 
     // vol 数から動的に上限クランプ（4vol → 5）。MAX_STORY_STAGE も掛けることで型範囲外の値を返さない
@@ -110,7 +108,8 @@ export function resolveResumePoint(
 ): ResumePoint | null {
     const order = _publishedOrder(story);
     const keys = [...order.keys()];
-    if (keys.length === 0) return null;
+    const [firstKey] = keys;
+    if (firstKey === undefined) return null;
     const maxReadPos = _maxReadPos(read, order);
 
     if (autosave) {
@@ -119,8 +118,9 @@ export function resolveResumePoint(
             return { kind: 'autosave', ep: autosave.ep, sec: autosave.sec, ratio: autosave.ratio };
         }
     }
-    if (maxReadPos >= 0) return { kind: 'read-end', ..._parseSecKey(keys[maxReadPos]) };
-    return { kind: 'first', ..._parseSecKey(keys[0]) };
+    const readEnd = keys[maxReadPos];   // maxReadPos は keys の添字。読んだ節が無ければ -1＝undefined
+    if (readEnd !== undefined) return { kind: 'read-end', ..._parseSecKey(readEnd) };
+    return { kind: 'first', ..._parseSecKey(firstKey) };
 }
 
 // このページでオートセーブを書いてよいか＝最大読破位置より先の公開 sec か（要件 06-5）。
@@ -189,7 +189,7 @@ function _maxReadPos(read: SecKey[], order: Map<string, number>): number {
 
 function _parseSecKey(key: string): { ep: number; sec: number } {
     const [ep, sec] = key.split('-').map(Number);
-    return { ep, sec };
+    return { ep: required(ep, '節の鍵の ep'), sec: required(sec, '節の鍵の sec') };   // 鍵は SEC_KEY_RE の形
 }
 
 // vol 内で最後の公開 sec の通し番号を返す。無ければ null。

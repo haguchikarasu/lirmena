@@ -33,7 +33,8 @@ async function barOf(el: Locator): Promise<Bar> {
     return el.evaluate((node) => {
         const nums = (c: string): number[] => {
             const n = ((/rgba?\([^)]*\)/.exec(c))?.[0].match(/[\d.]+/g) ?? []).map(Number);
-            return n.length ? [n[0], n[1], n[2], n[3] ?? 1] : [];
+            const [n0 = 0, n1 = 0, n2 = 0, n3 = 1] = n;
+            return n.length ? [n0, n1, n2, n3] : [];
         };
         // 変数の値は書き方がまちまち（#fff・rgba(…, .45)）なので、color に当ててブラウザに rgb()・rgba() へ直させる
         const probe = document.createElement('span');
@@ -56,13 +57,14 @@ function expectBar(bar: Bar, browserName: string, ground: number[], min: number)
 }
 
 /** つまみを地に重ねた色と、地との比（WCAG の相対輝度の式） */
-function ratioOnGround([r, g, b, a]: number[], ground: number[]): number {
+function ratioOnGround([r = 0, g = 0, b = 0, a = 0]: number[], ground: number[]): number {
     const lum = (c: number[]): number => {
         const f = (v: number): number => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
-        return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]);
+        const [c0 = 0, c1 = 0, c2 = 0] = c;
+        return 0.2126 * f(c0) + 0.7152 * f(c1) + 0.0722 * f(c2);
     };
-    const over = [r, g, b].map((v, i) => v * a + ground[i] * (1 - a));
-    const [hi, lo] = [lum(over), lum(ground)].sort((x, y) => y - x);
+    const over = [r, g, b].map((v, i) => v * a + (ground[i] ?? 0) * (1 - a));
+    const [hi = 0, lo = 0] = [lum(over), lum(ground)].sort((x, y) => y - x);
     return (hi + 0.05) / (lo + 0.05);
 }
 

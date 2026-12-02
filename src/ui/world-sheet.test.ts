@@ -234,7 +234,7 @@ describe('「ページで開く」の行き先', () => {
         ws.open('characters');
         expect(pageHref()).toBe('/characters.html?dev=1');   // 部品がまだ何も知らせていない間は # なし
 
-        const opts = vi.mocked(characters.render).mock.calls[0][3] as { onChange: (v: unknown) => void };
+        const opts = required(vi.mocked(characters.render).mock.calls[0], 'characters.render の呼び出し')[3] as { onChange: (v: unknown) => void };
         const view = { vol: 1, id: 'abc' };
         opts.onChange(view);
         expect(characters.viewToHash).toHaveBeenCalledWith(view);
@@ -248,7 +248,7 @@ describe('「ページで開く」の行き先', () => {
         const { ws, characters } = await load();
         ws.init(source());
         ws.open('characters');
-        const opts = vi.mocked(characters.render).mock.calls[0][3] as { onChange: (v: unknown) => void };
+        const opts = required(vi.mocked(characters.render).mock.calls[0], 'characters.render の呼び出し')[3] as { onChange: (v: unknown) => void };
         opts.onChange({});
         expect(pageHref()).toBe('/characters.html#vol=1&id=abc');
 
@@ -264,9 +264,9 @@ describe('部品の呼び出し', () => {
         ws.init(source(data));
         ws.open('characters');
         expect(characters.render).toHaveBeenCalledTimes(1);
-        expect(vi.mocked(characters.render).mock.calls[0][0]).toBe(panelOf('characters'));
-        expect(vi.mocked(characters.render).mock.calls[0][1]).toBe(data);
-        expect(vi.mocked(characters.render).mock.calls[0][2]).toBe('stage-2');
+        expect(required(vi.mocked(characters.render).mock.calls[0], 'characters.render の呼び出し')[0]).toBe(panelOf('characters'));
+        expect(required(vi.mocked(characters.render).mock.calls[0], 'characters.render の呼び出し')[1]).toBe(data);
+        expect(required(vi.mocked(characters.render).mock.calls[0], 'characters.render の呼び出し')[2]).toBe('stage-2');
 
         tabBtn('map').click();
         tabBtn('characters').click();
@@ -280,7 +280,7 @@ describe('部品の呼び出し', () => {
         const { ws, characters } = await load();
         ws.init(source(null));
         ws.open('characters');
-        expect(vi.mocked(characters.render).mock.calls[0][1]).toEqual([]);
+        expect(required(vi.mocked(characters.render).mock.calls[0], 'characters.render の呼び出し')[1]).toEqual([]);
     });
 
     it('地図の mount は最初の 1 回だけ', async () => {
@@ -288,7 +288,7 @@ describe('部品の呼び出し', () => {
         ws.init(source());
         ws.open('map');
         expect(map.mount).toHaveBeenCalledTimes(1);
-        expect(vi.mocked(map.mount).mock.calls[0][0]).toBe(panelOf('map'));
+        expect(required(vi.mocked(map.mount).mock.calls[0], 'map.mount の呼び出し')[0]).toBe(panelOf('map'));
         tabBtn('characters').click();
         tabBtn('map').click();
         ws.open('map');
@@ -300,7 +300,7 @@ describe('部品の呼び出し', () => {
         ws.init(source());
         ws.open('glossary');
         expect(glossary.mountPanel).toHaveBeenCalledTimes(1);
-        expect(vi.mocked(glossary.mountPanel).mock.calls[0][0]).toBe(panelOf('glossary'));
+        expect(required(vi.mocked(glossary.mountPanel).mock.calls[0], 'glossary.mountPanel の呼び出し')[0]).toBe(panelOf('glossary'));
     });
 });
 

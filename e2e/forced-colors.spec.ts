@@ -80,8 +80,8 @@ test.describe('設定シート', () => {
     test('プリセット：選んでいるカードと選んでいないカードが区別できる', async ({ page }) => {
         await expectDistinct(page, '#settings-popup .settings-preset__btn.active', '#settings-popup .settings-preset__btn:not(.active)');
         // 色の違いだけに頼らない（強制カラーではユーザーのテーマ次第で色の差が小さくなる）＝枠の太さか style が違う
-        const [a] = await lookOf(page, '#settings-popup .settings-preset__btn.active');
-        const [b] = await lookOf(page, '#settings-popup .settings-preset__btn:not(.active)');
+        const a = required((await lookOf(page, '#settings-popup .settings-preset__btn.active'))[0], '選んでいるカードの見た目');
+        const b = required((await lookOf(page, '#settings-popup .settings-preset__btn:not(.active)'))[0], '選んでいないカードの見た目');
         expect(a.top.split(' ').slice(0, 2)).not.toEqual(b.top.split(' ').slice(0, 2));
     });
 
@@ -167,7 +167,9 @@ test('目次の表紙の点：点が消えず、今いる所が区別できる',
         expect(l.border[1]).not.toBe('none');
     }
     // 今いる所（先頭）と、ほかの点の見た目が違う
-    expect(looks[0]).not.toEqual(looks[1]);
+    const look0 = required(looks[0], '今いる所の点');
+    const look1 = required(looks[1], 'ほかの点');
+    expect(look0).not.toEqual(look1);
     // 色だけに頼らない（Firefox の Highlight は半透明のことがある）＝今いる所は大きさも違う
-    expect(looks[0].w).toBeGreaterThan(looks[1].w);
+    expect(look0.w).toBeGreaterThan(look1.w);
 });
