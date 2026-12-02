@@ -12,7 +12,7 @@
     "test:coverage": "vitest run --coverage",
     "depcruise": "depcruise src --config .dependency-cruiser.cjs",
     "depcruise:graph": "depcruise src --config .dependency-cruiser.cjs --output-type dot",
-    "lint": "eslint src --max-warnings 0",
+    "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc && tsc -p tsconfig.test.json",
     "check": "npm run depcruise && npm test && npm run lint && npm run typecheck",
     "test:e2e": "playwright install chromium && playwright test",
