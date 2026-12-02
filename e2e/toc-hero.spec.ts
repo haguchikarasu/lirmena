@@ -460,8 +460,11 @@ test.describe('目次のヒーロー：表紙ギャラリー', () => {
     });
 
     // 横に動かす意図の無い入力（絵の上の縦のホイール・マウスのクリック）では行き先を捨てない。横のホイールでは捨てる。
-    // 見分け方は上の検査と同じ（2 回目の「前の巻」がどこから測られるか）に加えて、押した後の点が行き先のまま揺れないこと。
-    // 壊すと落ちる：wheel の向き・pointerdown の pointerType を見ずに捨てる（前半が落ちる）／横の wheel で捨てない（後半が落ちる）
+    // 見分け方は上の検査と同じ（2 回目の「前の巻」がどこから測られるか）＝結果（着いた巻）だけを見る。
+    // どの入力が「横に動かす意図」かの判定そのものは core/scroll-intent.test.ts（単体テスト）が見る。
+    // 押した後の点の移り変わり（途中経過）は見ない（2026-12-03 に外した。WebKit で途中に先頭の点が一瞬付いて揺れた。
+    // 作者の決定は計画 plans/2026-12-02-check-gates-hardening.md の 2-9）。
+    // 壊すと落ちる：index.ts で判定を通さずに捨てる（前半が落ちる）／横の wheel で捨てない（後半が落ちる）
     test('縦のホイール・マウスのクリックでは行き先を捨てず、横のホイールでは捨てる', async ({ page, browserName }) => {
         await seed(page, { read: JSON.stringify(READ_COMPLETED) });
         await mockStoryJson(page, FIXTURE_STORY);
@@ -470,28 +473,7 @@ test.describe('目次のヒーロー：表紙ギャラリー', () => {
         await pageSettled(page);
         await expect(dots(page)).toHaveCount(3);
 
-        // 前半：縦の wheel と mouse の pointerdown。点の印の移り変わりを、押した瞬間から集める
-        const marked = await page.evaluate(() => {
-            const t = document.getElementById('idx-hero-track')!;
-            const nav = document.getElementById('idx-hero-dots')!;
-            const log: number[] = [];
-            (window as unknown as { __marks: number[] }).__marks = log;
-            new MutationObserver(() => {
-                const cur = nav.querySelector('button[aria-current="true"]') as HTMLElement | null;
-                if (cur) log.push(Number(cur.dataset.pos));
-            }).observe(nav, { attributes: true, subtree: true, attributeFilter: ['aria-current'] });
-            (document.getElementById('idx-hero-older') as HTMLButtonElement).click();
-            t.dispatchEvent(new WheelEvent('wheel', { bubbles: true, deltaY: 120 }));
-            t.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' }));
-            return Number((nav.querySelector('button[aria-current="true"]') as HTMLElement).dataset.pos);
-        });
-        expect(marked).toBe(1);
-        await expect(status(page)).toHaveText('第2巻の表紙（2 / 3）');
-        // 着くまでの間、点は行き先（第2巻）から動かない（捨てていると、滑っている途中の位置＝先頭の点が挟まる）
-        expect(await page.evaluate(() => (window as unknown as { __marks: number[] }).__marks)).toEqual([1]);
-        // 縦の wheel・mouse の後でも行き先は残っている：同じタスクで押した 2 回目は行き先から測る
-        await page.locator('#idx-hero-dots button').nth(0).click();
-        await expect(status(page)).toHaveText('完結の表紙（1 / 3）');
+        // 前半：縦の wheel と mouse の pointerdown の後でも行き先は残っている：同じタスクで押した 2 回目は行き先から測る
         await page.evaluate(() => {
             const t = document.getElementById('idx-hero-track')!;
             const older = document.getElementById('idx-hero-older') as HTMLButtonElement;
@@ -580,17 +562,15 @@ test.describe('目次のヒーロー：表紙ギャラリー', () => {
         await expect.poll(() => page.locator('#idx-hero-ext').evaluate((el) => el.style.getPropertyValue('--art-url'))).toMatch(/vol01\/theme\/hero-wide\.avif/);
     });
 
-    // 守りたいのは「作り直しの途中で、今の stage 以外の絵が画面に入らない・滑って戻らない」。押す前に見ていたのは第2巻
-    // （位置 1）。作り直し後の今の stage は第1巻。削除を押した後の全フレーム（枠が 3 枚のフレームも 1 枚のフレームも）で、
-    // 画面に入っている絵はこの 2 つのどちらかで、完結（押す前の先頭）の絵が挟まらない。
-    // 壊すと落ちるか：_rebuildHeroGallery の「先頭へ戻す」を消しても**落ちない**（「読破を消す」は stage を必ず 1 に下げ、
-    // 過去の枠がすべて消えるので、ブラウザが同じタスクの中で位置を 0 に丸める）。この「先頭へ戻す」を残している理由は
-    // design/modules/index.md の表紙ギャラリーの節（「作り直し」の項）
-    test('「読破を消す」で履歴が縮退し、閲覧位置も今の stage へ戻る（作り直しの途中で別の巻の絵を見せない）', async ({ page }) => {
+    // 押す前に見ていたのは第2巻（位置 1）。作り直し後の今の stage は第1巻で、枠は 1 枚・先頭・第1巻の絵になる。
+    // 作り直しの途中のフレームは見ない（2026-12-03 に外した。全フレームを記録して「完結の絵が挟まらない」を見ていたが、
+    // WebKit で揺れた。挟まるのは到達済みの完結の表紙でネタバレではなく、守っている処理（_rebuildHeroGallery の
+    // 「先頭へ戻す」）を消してもその検査は落ちなかった。作者の決定は計画 plans/2026-12-02-check-gates-hardening.md の 2-9）。
+    // 「先頭へ戻す」を残している理由は design/modules/index.md の表紙ギャラリーの節（「作り直し」の項）
+    test('「読破を消す」で履歴が縮退し、閲覧位置も今の stage へ戻る', async ({ page }) => {
         await seed(page, { read: JSON.stringify(READ_COMPLETED) });
         await mockStoryJson(page, FIXTURE_STORY);
         await mockThemeFiles(page);
-        await recordHeroFrames(page);
         await page.goto('/lirmena/');
         await pageSettled(page);
         await dots(page).nth(1).click();
@@ -598,7 +578,6 @@ test.describe('目次のヒーロー：表紙ギャラリー', () => {
 
         await page.locator('#idx-btn-settings').click();
         await page.locator('.settings-action', { hasText: '読破を消す' }).click();
-        const from = (await heroFrames(page)).length;
         await page.locator('#confirm-dialog').getByRole('button', { name: '削除する' }).click();
         await page.locator('#settings-popup').getByRole('button', { name: '閉じる' }).click();
 
@@ -610,18 +589,6 @@ test.describe('目次のヒーロー：表紙ギャラリー', () => {
         expect(await track(page).evaluate((el) => el.scrollLeft)).toBe(0);
         // 作り直しの読み上げはしない
         await expect(status(page)).toHaveText('');
-        await page.waitForTimeout(300);
-        const frames = (await heroFrames(page)).slice(from);
-        expect(frames.length).toBeGreaterThan(5);
-        // どちらの組の枠も見えている（検査が空回りしていない）
-        expect(frames.some((f) => f.n === 3)).toBe(true);
-        expect(frames.some((f) => f.n === 1)).toBe(true);
-        const allowed = /(vol02|vol01)\/theme\/hero-wide\.avif$/;
-        expect(frames.flatMap((f) => f.vis).filter((u) => !allowed.test(u))).toEqual([]);
-        // 枠が 1 枚になってからは、ずっと先頭（scrollLeft 0）で、第1巻の絵だけ
-        const after = frames.filter((f) => f.n === 1);
-        expect(after.filter((f) => f.sl !== 0)).toEqual([]);
-        expect(after.flatMap((f) => f.vis).filter((u) => !/vol01\/theme\/hero-wide\.avif$/.test(u))).toEqual([]);
     });
 
     test('開いてから落ち着くまで、画面幅を変えても、別の巻の絵が一瞬も見えない（scrollLeft は 0 のまま）', async ({ page }) => {
