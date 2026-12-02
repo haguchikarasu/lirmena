@@ -42,7 +42,13 @@ export default defineConfig({
     },
     projects: [
         { name: 'chromium', use: { ...devices['Desktop Chrome'] } },
-        { name: 'firefox', use: { ...devices['Desktop Firefox'] } },
+        // Firefox：閉じたウィンドウを覚えておく機能（セッションの復元）を切る。コンテキストを閉じるときに、この機能の中で
+        // Playwright の後片付けがまれに落ちる（"_maybeDontRestoreTabs ... is undefined"。検査そのものは通っている）
+        { name: 'firefox', use: { ...devices['Desktop Firefox'], launchOptions: { firefoxUserPrefs: {
+            'browser.sessionstore.resume_from_crash': false,
+            'browser.sessionstore.max_windows_undo': 0,
+            'browser.sessionstore.max_tabs_undo': 0,
+        } } } },
         { name: 'webkit', use: { ...devices['Desktop Safari'] } },
     ],
     webServer: {
