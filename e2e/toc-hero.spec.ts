@@ -132,6 +132,10 @@ test.describe('目次のヒーロー：巻の素材の初期表示', () => {
         expect(await page.evaluate(() => localStorage.getItem('lirmena.storyStage'))).toBe('2');
     });
 
+    // 以下の 5 件は、story.json をわざと返さず、まだ無い完結の素材（final/theme）の読み込みにも失敗する。そのエラーだけを許す
+    test.describe(() => {
+    test.use({ allowConsoleErrors: /\/story\.json:|\/final\/theme\// });
+
     // 早期スクリプトだけの振る舞いを見る：story.json を返さない（index.ts が stage を算出し直さない）
     for (const [stage, dir] of [['3', 'vol03'], ['5', 'final'], ['9', 'vol01'], ['', 'vol01']] as const) {
         test(`早期スクリプト：キャッシュ "${stage}" → ${dir}/theme（core/theme.ts の規約と同じ対応）`, async ({ page }) => {
@@ -160,6 +164,7 @@ test.describe('目次のヒーロー：巻の素材の初期表示', () => {
         // 代わりの絵が届いたら、読み込み中の表示が外れて絵が見える
         await expect(page.locator('html')).not.toHaveAttribute('data-hero-loading');
         await expect(img(page)).toBeVisible();
+    });
     });
 
     test('廃止した表紙の URL のキャッシュ（lirmena.heroCard）は起動時に消える', async ({ page }) => {

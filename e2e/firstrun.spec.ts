@@ -1,8 +1,8 @@
 /*
  * 骨格 E2E：初回の読み方選択ダイアログ（要件 06-4 プリセット / 06-12 初回導線）。
  *
- * **この spec だけは `./_fixtures` を使わず `@playwright/test` を直接 import する。**
- * fixture は `lirmena.tutorialSeen` と `lirmena.presetAsked` を全ページに先付けして初回導線を黙らせる
+ * **この spec だけは `./_fixtures` の `test` ではなく、先付けの無い `plainTest` を import する**（コンソールのエラーの見張りだけが掛かる）。
+ * `test` は `lirmena.tutorialSeen` と `lirmena.presetAsked` を全ページに先付けして初回導線を黙らせる
  * （他の spec ではオーバーレイがクリックを阻害するため）。ここは初回導線そのものが検査対象なので、
  * まっさらな localStorage で開く必要がある。
  *
@@ -11,7 +11,7 @@
  * 特に 3) は「firstrun.init() を bg.subscribe() より前に戻すと落ちる」回帰テスト。
  */
 
-import { test, expect } from '@playwright/test';
+import { plainTest as test, expect } from './_fixtures';
 
 const READER_URL = '/lirmena/contents/01-01.html';
 const DISPLAY_KEYS = ['lirmena.writingMode', 'lirmena.lineGap', 'lirmena.fontFamily', 'lirmena.fontSize', 'lirmena.fontWeight'];

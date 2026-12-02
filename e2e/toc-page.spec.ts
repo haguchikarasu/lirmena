@@ -170,12 +170,16 @@ test.describe('右カラム・足もと', () => {
         await expect(page.locator('#idx-foot-ver')).toHaveText(/^本文 v\d+\.\d+\.\d+ ・ サイト v\d+\.\d+\.\d+$/);
     });
 
+    test.describe(() => {
+    // 扉絵をわざと 404 にする。その読み込みの失敗だけを許す
+    test.use({ allowConsoleErrors: /\/vol01\/ep02\/title\.avif:/ });
     test('最新の扉絵が見つからないときは、壊れた画像の印を出さず絵の列ごと畳む', async ({ page }) => {
         await setup(page);
         await page.route('**/vol01/ep02/title.avif', (route) => route.fulfill({ status: 404, body: '' }));
         await page.goto('/lirmena/');
         await expect(page.locator('#idx-news')).toHaveClass(/idx-news--nocover/);
         await expect(page.locator('#idx-news-cover')).toBeHidden();
+    });
     });
 
     test('栞の行を × で消したあと、フォーカスは残った行の × に移る（ページの外へ落ちない）', async ({ page }) => {

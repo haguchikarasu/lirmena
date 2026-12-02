@@ -1,8 +1,10 @@
 /*
- * Playwright スモーク骨格の設定。
+ * Playwright（e2e）の設定。
  *
- * ねらい：ロジック層は vitest（jsdom）で押さえ、DOM/CSS 連動の骨格導線だけを実ブラウザで撫でて
- * 「表示が丸ごと壊れた」レベルの回帰を検出する。全面 UI 網羅は狙わない（重いので）。
+ * ねらい：ロジック層は vitest（jsdom）で押さえ、実ブラウザでしか分からない挙動と見た目の条件（導線・キーボードの順・
+ * 押せる範囲・コントラスト・短い画面・動きを減らす設定・ブラウザごとの差など）を画面ごとの受け入れ条件として見る。
+ * 始まりは骨格の導線のスモークだったが、今は 40 本余りの spec がある（2026-12-03 に説明を実態に合わせた）。
+ * ピクセル単位の見た目は tool/visual-baseline、実機でしか出ない挙動と出来栄えは作者の目視が見る。
  *
  * 対象：`vite preview` が返す本番ビルド（base=/lirmena/、port=4174）。dev サーバの HMR は避ける。
  * webServer.command は `build && preview` で、テスト起動時にビルドを最新化する（キャッシュ効くので 2 回目以降は速い）。
@@ -33,6 +35,8 @@ export default defineConfig({
     fullyParallel: false,
     workers: 3,
     retries: 0,
+    // test.only が残っていたら、その 1 件だけ回して緑にせず、全体を失敗させる（2026-12-03〜）
+    forbidOnly: true,
     reporter: [['list']],
     use: {
         baseURL: 'http://127.0.0.1:4174/lirmena/',

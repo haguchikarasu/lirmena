@@ -4,20 +4,58 @@
  * テストするわけではないので、addInitScript で `lirmena.tutorialSeen=1` を先付けて回避する。
  * 初回の読み方ダイアログ（firstrun.ts）も同じ理由で `lirmena.presetAsked=1` を先付ける。
  * 各 spec は `@playwright/test` の代わりにこのファイルから test/expect を import する。
- * **初回導線そのものを見る `firstrun.spec.ts` だけは、この fixture を使わず `@playwright/test` を直接 import する。**
+ * **初回導線そのものを見る `firstrun.spec.ts` だけは、先付けの無い `plainTest` を import する。**
  *
  * もう 1 つの役目：**ブラウザごとの「未対応」の検査を飛ばす**（browserGap。自動で全検査に掛かる）。
  * e2e は Chromium・Firefox・WebKit の 3 つで回す。_browser-gaps.ts の表に載っている検査は、載っているブラウザでだけ
  * 「落ちるはず」の印（fail）になる＝検査は走り、落ちれば通過の扱い、**通ると赤になる**（直ったのに表に残っている、に
  * 気づける。以前は fixme で走らせず、直っても気づけなかった）。直したら表から行を消す。`firstrun.spec.ts` にはこの仕組みは掛からない
  * （表に載せる必要が出たら、そのファイルの中で同じ判定を呼ぶ）。
+ *
+ * 3 つ目の役目：**コンソールのエラーと、捕まえていない例外（pageerror）を全検査で 0 件にする**（consoleGuard。自動で掛かる。
+ * `plainTest` にも掛かる。2026-12-03〜。plan 2026-12-02 の 2-3）。検査の中身が通っても、そのあいだにページがエラーを出していれば
+ * 検査を落とす（読み込みに失敗した資源＝404 なども、ブラウザがコンソールに出すものは拾う）。拾うのは検査の `context` の中の
+ * ページだけで、`browser.newContext()` で自分で作った文脈は見ない。
+ * わざとエラーを起こす検査は、spec の中で `test.use({ allowConsoleErrors: /…/ })` に、許すエラーを正規表現で書く
+ * （照らすのは「console.error: 文（URL:行）」の形の 1 行。読み込みの失敗は URL で書くとブラウザによる文の違いに左右されない。
+ * 許すのはそれに当たるものだけ。理由をコメントに書く。一部の検査だけに掛けるときは無名の `test.describe(() => { … })` で包む）。
  * 依存: ./_browser-gaps（表と検索）
  */
 
 import { test as base, expect } from '@playwright/test';
 import { findBrowserGap } from './_browser-gaps';
 
-export const test = base.extend<{ browserGap: void }>({
+type GuardOptions = {
+    /**
+     * この検査で許すコンソールのエラー・pageerror（正規表現 1 つ。いくつも許すときは | でつなぐ）。既定は無し＝1 件でも落とす。
+     * 配列にしないのは、test.use に配列を渡すと Playwright が [値, 設定] の組として読むため
+     */
+    allowConsoleErrors: RegExp | undefined;
+};
+
+/** 先付けの無い土台（firstrun.spec.ts 用）。コンソールのエラーの見張りだけが掛かる */
+export const plainTest = base.extend<GuardOptions & { consoleGuard: void }>({
+    allowConsoleErrors: [undefined, { option: true }],
+    consoleGuard: [async ({ context, allowConsoleErrors }, use) => {
+        const found: string[] = [];
+        const allowed = (text: string): boolean => allowConsoleErrors?.test(text) ?? false;
+        context.on('console', (msg) => {
+            if (msg.type() !== 'error') return;
+            // 読み込みの失敗は、文に URL が入らず場所（location）にだけ入るので、両方をつないだ文で照らす
+            const loc = msg.location();
+            const line = `console.error: ${msg.text()}${loc.url ? `（${loc.url}:${loc.lineNumber}）` : ''}`;
+            if (!allowed(line)) found.push(line);
+        });
+        context.on('weberror', (err) => {
+            const text = err.error().message;
+            if (!allowed(text)) found.push(`pageerror: ${text}`);
+        });
+        await use();
+        expect(found, 'ページがコンソールにエラーを出した（わざとなら test.use({ allowConsoleErrors }) に書く）').toEqual([]);
+    }, { auto: true }],
+});
+
+export const test = plainTest.extend<{ browserGap: void }>({
     page: async ({ page }, use) => {
         await page.addInitScript(() => {
             try {
