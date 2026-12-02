@@ -104,13 +104,14 @@ export function checkBodySyntax(text: string): string[] {
         errors.push('1 行目: 先頭行が【スタブ】（未執筆の目印）のまま');
     }
 
-    // タグ：中身を見て、本文から同じ長さの空白に置き換える（位置＝行番号を保つため）
-    let body = '';
+    // タグ：中身を見て、タグの間の本文を区間として集める。parser はタグで本文を区切ってから記法を読むので、
+    // 記法の検査も区間ごとに行う（タグをまたいだ |基@@BG:a@@《よみ》 は、parser ではルビにならない）
+    const segments: { start: number; text: string }[] = [];
     let last = 0;
     for (const m of src.matchAll(TAG_RE)) {
         const at = m.index ?? 0;
         const line = _lineAt(src, at);
-        body += src.slice(last, at) + m[0].replace(/[^\n]/g, ' ');
+        segments.push({ start: last, text: src.slice(last, at) });
         last = at + m[0].length;
         if (m[1] === undefined) continue; // @@BG@@（黒背景）はパラメータを取らない
         const tokens = m[1].split(':');
@@ -139,28 +140,33 @@ export function checkBodySyntax(text: string): string[] {
             if (reason !== null) errors.push(`${line} 行目: ${m[0]} の ${reason}`);
         }
     }
-    body += src.slice(last);
+    segments.push({ start: last, text: src.slice(last) });
 
     // タグの形：タグとして読めなかった @@ か @BG が残っている（@BG:a.avif@ のように @ が 1 個ずつでも、parser は
     // タグと読まずに本文へ文字のまま出す）。同じ行に何個あっても 1 件にまとめる
     const badLines = new Set<number>();
-    for (const m of body.matchAll(/@@|@BG/gi)) badLines.add(_lineAt(body, m.index ?? 0));
+    for (const seg of segments) {
+        for (const m of seg.text.matchAll(/@@|@BG/gi)) badLines.add(_lineAt(src, seg.start + (m.index ?? 0)));
+    }
     for (const line of badLines) {
         errors.push(`${line} 行目: タグとして読めない @@ か @BG がある（閉じ忘れ・@ の数・未知のタグ）`);
     }
 
-    // 全角の ｜ で書いたルビ。報告したら空白に置き換え、下の「単独の 《 》」で同じ箇所を二重に出さない
-    const rubyBody = body.replace(/｜[^《\n]+《[^》\n]+》/g, (s, at: number) => {
-        errors.push(`${_lineAt(body, at)} 行目: 全角の ｜ はルビにならない（半角の | を使う）: ${s}`);
-        return ' '.repeat(s.length);
-    });
-    // ルビ・縦中横：単独の | ^ は parser がリテラルに戻す＝書き損じ。単独の 《 》 は要件 05-5 でリテラル表示が正規なので見ない
-    for (const m of rubyBody.matchAll(TOKEN_RE)) {
-        const at = m.index ?? 0;
-        if (m[0] === '|' || m[0] === '^') {
-            errors.push(`${_lineAt(rubyBody, at)} 行目: 対になっていない ${m[0]}（ルビ |基《よみ》・縦中横 ^…^ の書き損じ）`);
-        } else if (m[4] !== undefined && m[4].includes('\n')) {
-            errors.push(`${_lineAt(rubyBody, at)} 行目: 縦中横 ^…^ が行をまたいでいる（^ の書き損じ）`);
+    for (const seg of segments) {
+        const lineOf = (i: number): number => _lineAt(src, seg.start + i);
+        // 全角の ｜ で書いたルビ。報告したら空白に置き換え、下の検査で同じ箇所を二重に出さない
+        const text = seg.text.replace(/｜[^《\n]+《[^》\n]+》/g, (s, at: number) => {
+            errors.push(`${lineOf(at)} 行目: 全角の ｜ はルビにならない（半角の | を使う）: ${s}`);
+            return ' '.repeat(s.length);
+        });
+        // ルビ・縦中横：単独の | ^ は parser がリテラルに戻す＝書き損じ。単独の 《 》 は要件 05-5 でリテラル表示が正規なので見ない
+        for (const m of text.matchAll(TOKEN_RE)) {
+            const at = m.index ?? 0;
+            if (m[0] === '|' || m[0] === '^') {
+                errors.push(`${lineOf(at)} 行目: 対になっていない ${m[0]}（ルビ |基《よみ》・縦中横 ^…^ の書き損じ）`);
+            } else if (m[4] !== undefined && m[4].includes('\n')) {
+                errors.push(`${lineOf(at)} 行目: 縦中横 ^…^ が行をまたいでいる（^ の書き損じ）`);
+            }
         }
     }
 

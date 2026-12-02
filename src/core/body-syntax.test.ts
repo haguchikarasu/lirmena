@@ -130,6 +130,11 @@ describe('checkBodySyntax — ルビ・傍点・縦中横の対', () => {
         expect(checkBodySyntax('｜漢字《かんじ》')).toEqual([expect.stringMatching(/^1 行目: 全角の ｜ はルビにならない/)]);
     });
 
+    it('タグをまたいだルビ・縦中横は対にならない（parser はタグで区切ってから読む）', () => {
+        expect(checkBodySyntax('|漢字@@BG:a.avif@@《かんじ》')).toEqual([expect.stringMatching(/^1 行目: 対になっていない \|/)]);
+        expect(checkBodySyntax('^1@@BG:a.avif@@7^')).toHaveLength(2);
+    });
+
     it('タグの中の記号は本文の記号として数えない', () => {
         expect(checkBodySyntax('@@BG:a.avif@@\n|基《もと》')).toEqual([]);
     });
