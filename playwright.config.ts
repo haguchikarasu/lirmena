@@ -18,7 +18,8 @@
  * ブラウザによって今は通らない検査は、e2e/_browser-gaps.ts の表に載せて、そのブラウザでだけ飛ばす（_fixtures.ts）。
  * Playwright の WebKit は Windows 向けに組まれたもので、本物の Safari と完全には一致しない。
  * CI：deploy.yml・pr-check.yml がブラウザごとのジョブでこの設定を使う（Linux で Chromium・Firefox、macOS で WebKit。2026-12-03〜。
- * plans/2026-12-02-check-gates-hardening.md の段階 4）。**Linux の 2 つが落ちたら公開を止める**（macOS は止めない）。
+ * plans/2026-12-02-check-gates-hardening.md の段階 4）。**どれが落ちても公開を止める**（macOS の WebKit も。runner が遅い回があるので、
+ * macOS の CI だけ待ちを延ばす＝下の SLOW_CI）。
  * Linux の WebKit（Safari ではない GTK 版）は回さない（作者が「サポート対象外」と決めた。揺れて Safari の不具合を表さない）。
  * public/ の下だけの push では回さない（deploy.yml の changes）。CI では報告を HTML でも書き、落ちた回だけ成果物として残す。
  * 手元では、実装の途中に関係する検査ファイルだけを回す（playwright.verify.config.ts の test:e2e:verify）。
@@ -32,10 +33,15 @@
 
 import { defineConfig, devices } from '@playwright/test';
 
+// CI の macOS の runner は、2 回に 1 回ほど 5 倍遅い（2026-12-03 の 6 回目は全件で 32 分、1 件 30 秒の時間切れで 10 件落ちた。
+// 速い回は 5〜7 分で全件通る）。macOS の WebKit も公開を止めるので、その回だけ待ちを延ばす（作者の決定「待ちを延ばして止める」。
+// plans/2026-12-02-check-gates-hardening.md の段階 4）。手元と Linux は今までどおり
+const SLOW_CI = process.env.CI !== undefined && process.platform === 'darwin';
+
 export default defineConfig({
     testDir: './e2e',
-    timeout: 30_000,
-    expect: { timeout: 5_000 },
+    timeout: SLOW_CI ? 120_000 : 30_000,
+    expect: { timeout: SLOW_CI ? 20_000 : 5_000 },
     fullyParallel: false,
     workers: 3,
     retries: 0,

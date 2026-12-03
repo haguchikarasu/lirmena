@@ -67,11 +67,10 @@ jobs:
             test-results/
           retention-days: 7
 
-  # macOS の WebKit（deploy.yml の e2e-macos と同じ。止めない形）
+  # macOS の WebKit（deploy.yml の e2e-macos と同じ）
   e2e-macos:
     runs-on: macos-latest
-    timeout-minutes: 40
-    continue-on-error: true  # 止める形にするかは、揺れ具合を見て作者と決める（deploy.yml と同じ）
+    timeout-minutes: 60  # 遅い runner の回を見込む（deploy.yml と同じ）
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:

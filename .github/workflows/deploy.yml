@@ -10,10 +10,11 @@ name: Deploy to GitHub Pages
 # e2e（plans/2026-12-02-check-gates-hardening.md の段階 4）：
 # - changes ジョブが「最後に deploy が成功した run のコミット」から public/ の外が変わったかを見て、変わっていなければ e2e を飛ばす
 #   （コンテンツだけの公開では e2e を回さない。判定は .github/scripts/site-changed.sh）
-# - Linux の e2e（Chromium・Firefox）が落ちたら公開を止める（2026-12-03〜。計画の 4-4）。deploy は changes・build・e2e を待ち、
-#   e2e が通ったか飛ばされたとき（public/ の下だけの変更）だけ進む。changes が落ちたときも止める（e2e が飛ばされて素通りしないように）
-# - macOS の WebKit（e2e-macos）は止めない形のまま（continue-on-error。deploy も待たない）。runner の速さで揺れる
-#   （2026-12-03 の 2 回目は、検査 1 件が 30 秒を超えるほど遅かった）ので、止める形にするかは揺れ具合を見て作者と決める
+# - e2e（Linux の Chromium・Firefox と macOS の WebKit）が落ちたら公開を止める（2026-12-03〜。計画の 4-4）。deploy は changes・build・
+#   e2e・e2e-macos を待ち、e2e が通ったか飛ばされたとき（public/ の下だけの変更）だけ進む。changes が落ちたときも止める
+#   （e2e が飛ばされて素通りしないように）
+# - macOS の runner は 2 回に 1 回ほど 5 倍遅い。macOS の CI だけ待ちを延ばし（playwright.config.ts の SLOW_CI）、ジョブの上限も 60 分にした
+#   （作者「macOSはコケたら止めて欲しいな」→「待ちを延ばして止める」）。遅い回は公開まで 30〜60 分かかる
 # - e2e のジョブは「失敗したジョブだけ再実行」で緑にしない。揺れる検査が 2 回目に通っただけで緑になるため（計画の F11）。
 #   落ちたら成果物（報告と trace）を見て、検査かサイトを直す
 
@@ -79,13 +80,12 @@ jobs:
           retention-days: 7
 
   # macOS の WebKit（本物の Safari に近い。Windows・Linux の WebKit とは別の組み立て）。
-  # Linux の e2e と別のジョブにしているのは、止める形にしたあとも、これだけは止めない形で残せるようにするため（計画の 4-2）
+  # Linux の e2e と別のジョブにしているのは、OS ごとに待ちの上限を変えるため（行列の 1 つにすると上限を分けにくい）
   e2e-macos:
     needs: changes
     if: needs.changes.outputs.site == 'true'
     runs-on: macos-latest
-    timeout-minutes: 40
-    continue-on-error: true  # 止める形にするかは、揺れ具合を見て作者と決める
+    timeout-minutes: 60  # 遅い runner の回（全件で 30 分余り）を見込む
     permissions:
       contents: read
     steps:
@@ -140,13 +140,14 @@ jobs:
           path: dist
 
   deploy:
-    needs: [changes, build, e2e]
+    needs: [changes, build, e2e, e2e-macos]
     # e2e が飛ばされた（public/ の下だけの変更）ときも進むように、既定の success() ではなく結果を名指しで見る
     if: >-
       !cancelled()
       && needs.changes.result == 'success'
       && needs.build.result == 'success'
       && (needs.e2e.result == 'success' || needs.e2e.result == 'skipped')
+      && (needs.e2e-macos.result == 'success' || needs.e2e-macos.result == 'skipped')
     runs-on: ubuntu-latest
     permissions:
       pages: write     # Pages へのデプロイ
