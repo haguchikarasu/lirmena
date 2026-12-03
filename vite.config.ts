@@ -257,11 +257,23 @@ function pages(root: string): Plugin {
     // 目次の「読破キー → stage」の表もここで埋める（印を持つのは index.html だけ。要件 06-7「次巻の公開直後」）。
     transformIndexHtml: {
       order: 'pre',
-      handler(html) {
-        const story: unknown = JSON.parse(readFileSync(resolve(root, 'public/story.json'), 'utf-8'))
-        // dev は整合違反でサーバを止めない（pages() の config）ので、形が崩れたまま目次を開くことがある。表は作れないので止める
-        if (!isStoryData(story)) throw new Error('story.json の形が崩れている（dev サーバの起動時に出た整合違反を直すこと）')
-        return embedStageTable(expandIncludes(html, root), story)
+      handler(html, ctx) {
+        const expanded = expandIncludes(html, root)
+        let story: unknown
+        try {
+          story = JSON.parse(readFileSync(resolve(root, 'public/story.json'), 'utf-8'))
+        } catch (e) {
+          if (ctx.server) return expanded // dev：下の「dev は止めない」と同じ
+          throw e
+        }
+        if (!isStoryData(story)) {
+          // dev は story.json の違反でページを止めない（作者の要望。違反は pages() がターミナルとブラウザのエラー表示に出している）。
+          // 表を埋めずに返す＝印 {/*stage-table*/} は空の表として読まれ、目次の Stage は story.json の計算だけで決まる。
+          // build はここに来る前に pages() の config が整合違反で止めるが、念のため止める（preview は build の生成物を配るだけ）
+          if (ctx.server) return expanded
+          throw new Error('story.json の形が崩れている')
+        }
+        return embedStageTable(expanded, story)
       },
     },
   }
