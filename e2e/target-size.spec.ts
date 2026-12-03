@@ -16,7 +16,7 @@
  * 依存: ./_fixtures（test / expect。初回ポップアップを黙らせる）。newPageWith は別コンテキストの作り方（toc-hero.spec.ts と同じ）。
  */
 
-import { test, expect } from './_fixtures';
+import { test, expect, useMacTab } from './_fixtures';
 import type { Browser, Page, Locator } from '@playwright/test';
 import { required } from '../src/core/required';
 
@@ -33,6 +33,7 @@ async function newPageWith(browser: Browser, env: Env, browserName: string, firs
         ...(env.touch ? { hasTouch: true, isMobile: browserName !== 'firefox' } : {}),   // Firefox は isMobile を受けない
     });
     const page = await ctx.newPage();
+    useMacTab(page);
     await page.addInitScript((first) => {
         try {
             if (!first) localStorage.setItem('lirmena.tutorialSeen', '1');

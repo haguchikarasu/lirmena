@@ -22,7 +22,7 @@
  * 依存: ./_browser-gaps（表と検索）
  */
 
-import { test as base, expect } from '@playwright/test';
+import { test as base, expect, type Page } from '@playwright/test';
 import { findBrowserGap } from './_browser-gaps';
 
 type GuardOptions = {
@@ -72,15 +72,24 @@ export const plainTest = base.extend<GuardOptions & { consoleGuard: undefined }>
     // macOS の Safari は初期の設定（「Tab キーで各項目を強調表示」が切れている）だと、Tab で止まるのは文字の入力欄などだけで、
     // ボタン・リンク・チェックボックスには止まらない。キーボードで操作する人は Option+Tab を使う（設定を入れれば Tab でも同じ順に止まる）。
     // 検査が見たいのは「止まる順」なので、macOS ではその押し方に替える。page.keyboard.press の 'Tab'・'Shift+Tab' だけを替える
-    page: async ({ page, browserName }, use) => {
-        if (browserName === 'webkit' && process.platform === 'darwin') {
-            const keyboard = page.keyboard;
-            const press = keyboard.press.bind(keyboard);
-            keyboard.press = (key, options) => press(key === 'Tab' ? 'Alt+Tab' : key === 'Shift+Tab' ? 'Alt+Shift+Tab' : key, options);
-        }
+    // （browser.newContext で自分で作った画面には掛からないので、そこでは useMacTab を呼ぶ）
+    page: async ({ page }, use) => {
+        useMacTab(page);
         await use(page);
     },
 });
+
+/**
+ * macOS の WebKit のとき、page.keyboard.press の 'Tab'・'Shift+Tab' を Option 付きに読み替える（上の page の fixture の説明）。
+ * それ以外のブラウザ・OS では何もしない。browser.newContext で自分で作った画面にも呼ぶ（fixture が掛からないため）。
+ * @param page 対象の画面
+ */
+export function useMacTab(page: Page): void {
+    if (process.platform !== 'darwin' || page.context().browser()?.browserType().name() !== 'webkit') return;
+    const keyboard = page.keyboard;
+    const press = keyboard.press.bind(keyboard);
+    keyboard.press = (key, options) => press(key === 'Tab' ? 'Alt+Tab' : key === 'Shift+Tab' ? 'Alt+Shift+Tab' : key, options);
+}
 
 export const test = plainTest.extend<{ browserGap: undefined }>({
     page: async ({ page }, use) => {

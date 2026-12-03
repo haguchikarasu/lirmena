@@ -21,7 +21,7 @@
  *   6. 押せる大きさ（点の箱 24／44px）・ホバーできない端末の送りボタン・ロゴの上からでも払える
  */
 
-import { test, expect } from './_fixtures';
+import { test, expect, useMacTab } from './_fixtures';
 import type { Browser, Page, Route } from '@playwright/test';
 import { readFileSync } from 'fs';
 import { resolve } from 'path';
@@ -224,6 +224,7 @@ async function pageSettled(page: Page): Promise<void> {
 async function newPageWith(browser: Browser, options: Parameters<Browser['newContext']>[0]): Promise<Page> {
     const ctx = await browser.newContext(options);
     const page = await ctx.newPage();
+    useMacTab(page);
     await page.addInitScript(() => {
         try {
             localStorage.setItem('lirmena.tutorialSeen', '1');

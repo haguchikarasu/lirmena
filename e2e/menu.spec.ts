@@ -189,7 +189,9 @@ test.describe('開いている間のキー', () => {
         await page.keyboard.press('End');
         await expect(item(page, '共有')).toBeFocused();
         await page.keyboard.press('Tab');
-        await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false');
+        // 落ちたときに Tab のあとのフォーカスの行き先を出す（macOS の WebKit でだけ閉じなかった。2026-12-03 の CI）
+        const focusAfter = await page.evaluate(() => { const a = document.activeElement; return a ? `${a.tagName}#${a.id}` : 'null'; });
+        await expect(toggle(page), `Tab のあとのフォーカス：${focusAfter}`).toHaveAttribute('aria-expanded', 'false');
         await expect(panel(page)).toBeHidden();
         // メニューはページの最後の部品で、この先はブラウザの UI。Playwright の Firefox はページの外へ Tab で出ないので、
         // フォーカスの行き先は決めない（閉じたパネルの中に残っていないことだけ見る）
