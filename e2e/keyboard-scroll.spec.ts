@@ -3,12 +3,13 @@
  * サイトがキーを受けて動かす。
  *
  * 仕様：
- *   - どの場面でも効く（開いた直後・「読み進める」の後・ボタンにフォーカスがあるとき）：矢印・PageUp/PageDown・Home・End・Space
+ *   - どの場面でも効く（開いた直後・「読み進める」の後・ボタンにフォーカスがあるとき）：矢印・PageUp/PageDown・Home・End
  *   - 横書き（下へ進む）：↓＝1 行進む、↑＝1 行戻る。← → は何もしない
  *   - 縦書き（左へ進む）：← と ↓ で 1 行進み、→ と ↑ で戻る
- *   - PageDown・Space＝進行方向の表示長の 0.875 倍ぶん進む。PageUp・Shift+Space＝同じだけ戻る（両方向共通）
+ *   - PageDown＝進行方向の表示長の 0.875 倍ぶん進む。PageUp＝同じだけ戻る（両方向共通）
+ *   - Space・Shift+Space では本文を動かさない（2026-12-03〜。ブラウザの送りも止める＝本文の器にフォーカスがあっても動かない）
  *   - Home＝本文の頭（開幕）、End＝本文の末尾（#btn-next が画面に入る）
- *   - 動かさない場面：ボタンにフォーカスがあるときの Space／メニュー・シート・初回の案内が開いている間／
+ *   - 動かさない場面：メニュー・シート・初回の案内が開いている間／
  *     背景鑑賞モード（<html>.is-immersive）の間／Ctrl・Alt・Meta と一緒に押したとき
  *
  * 時間には頼らない：待ちは expect.poll と、ページの中の rAF（フレーム）で位置が落ち着くまで見る settle だけで書く。
@@ -117,14 +118,14 @@ for (const mode of MODES) {
             expect(p2 - p3, '戻る量は 1 行ぶん').toBeLessThan(LINE_MAX);
         });
 
-        // K2：PageDown で約 1 画面進み PageUp で戻る／Space で進み Shift+Space で戻る
-        test(`K2 PageDown・Space で約 1 画面進み、PageUp・Shift+Space で戻る（${mode}）`, async ({ page }) => {
+        // K2：PageDown で約 1 画面進み PageUp で戻る
+        test(`K2 PageDown で約 1 画面進み、PageUp で戻る（${mode}）`, async ({ page }) => {
             await openAtOpening(page, mode);
             const { min, max } = await pageRange(page);
             const { range } = await position(page);
             expect(range, '本文が短すぎて検査できない').toBeGreaterThan(max * 2);
 
-            for (const [fwd, back] of [['PageDown', 'PageUp'], ['Space', 'Shift+Space']] as const) {
+            for (const [fwd, back] of [['PageDown', 'PageUp']] as const) {
                 const start = await settle(page);
                 await page.keyboard.press(fwd);
                 await expect.poll(() => settle(page), { message: `${fwd} で約 1 画面進む` }).toBeGreaterThanOrEqual(start + min);
@@ -203,6 +204,27 @@ for (const mode of MODES) {
             await page.keyboard.press('ArrowDown');
             await expect.poll(() => settle(page), { message: '↓ で進む' }).toBeGreaterThan(before + 1);
             expect((await settle(page)) - before, '1 行ぶんは 120px 未満').toBeLessThan(LINE_MAX);
+        });
+
+        // K2b：Space・Shift+Space では本文が動かない（2026-12-03〜）。開いた直後と、読み進めて本文の器にフォーカスを置いたとき
+        // （横書きでは、器にフォーカスがあるとブラウザ自身が Space で器を送る。サイトはそれも止める）
+        test(`K2b Space・Shift+Space では本文が動かない（開いた直後・本文の器にフォーカスがあるとき）（${mode}）`, async ({ page }) => {
+            await openAtOpening(page, mode);
+            let before = await settle(page);
+            await page.keyboard.press('Space');
+            await expectUnmoved(page, before, '開いた直後の Space で本文は動かない');
+
+            await leaveOpening(page);
+            await page.locator('#main-container').focus();
+            await expect(page.locator('#main-container')).toBeFocused();
+            before = await settle(page);
+            await page.keyboard.press('Space');
+            await expectUnmoved(page, before, '本文の器にフォーカスがあるときの Space で本文は動かない');
+            await page.keyboard.press('Shift+Space');
+            await expectUnmoved(page, before, 'Shift+Space で本文は動かない');
+            // 動かないのは Space だけ（同じ場面で PageDown は進む＝検査の場面がキーを受けられる状態だった）
+            await page.keyboard.press('PageDown');
+            await expect.poll(() => settle(page), { message: 'PageDown では進む' }).toBeGreaterThan(before + 1);
         });
 
         // K6：ボタンにフォーカスがあるときの Space は本文を動かさない（ボタンを押す動作に譲る）

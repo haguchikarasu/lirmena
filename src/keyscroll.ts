@@ -1,6 +1,7 @@
 /*
  * keyscroll.ts
- * 責務: 本文ページで、キーボードのスクロールのキー（矢印・PageUp/PageDown・Space・Home/End）を受けて本文（#main-container）を動かす。
+ * 責務: 本文ページで、キーボードのスクロールのキー（矢印・PageUp/PageDown・Home/End）を受けて本文（#main-container）を動かす。
+ *       Space では本文を動かさない（ブラウザのスクロールも止める。下の「Space」）。
  *       本文ページは文書ではなく #main-container がスクロールするので、ブラウザ任せだとフォーカスがその中にあるときしか
  *       キーが効かない（開いた直後はどのキーでも動かない）。どの場面でも効くように、サイトがキーを受ける（要件 06-6・08）。
  * export: init(): void ／ resolveKey(input: KeyInput): KeyAction | null（キーの解釈だけの純関数。テストからも使う）
@@ -8,23 +9,28 @@
  * 結線: main.ts が起動時に init() を 1 度だけ呼ぶ（immersive.init() の隣）。
  *
  * キーの割り当て（要件 06-6「キーボードのスクロール」）:
- *   進む＝↓・PageDown・Space／戻る＝↑・PageUp・Shift+Space（両書字方向）。縦書きは ← でも進み、→ でも戻る
+ *   進む＝↓・PageDown／戻る＝↑・PageUp（両書字方向）。縦書きは ← でも進み、→ でも戻る
  *   （← → は画面の向き、↓ ↑ は「先へ・前へ」の意味）。横書きの ← → は受けない。Home＝本文の頭、End＝本文の末尾。
- *   量は、矢印＝本文 1 行ぶん、PageUp/PageDown・Space＝進行軸の表示長の PAGE_RATIO 倍。
+ *   量は、矢印＝本文 1 行ぶん、PageUp/PageDown＝進行軸の表示長の PAGE_RATIO 倍。
  *   滑らかに動いている途中で次のキーが来たら、前のキーの行き先から足す（2 回押せば 2 回ぶん進む）。
  *
  * 受けない場面（ブラウザと各部品の動きに譲る）:
- *   - Ctrl・Alt・Meta と一緒（ブラウザのショートカット）。Shift は Space のときだけ受ける（Shift+矢印は文字の選択）
+ *   - Ctrl・Alt・Meta・Shift と一緒（ブラウザのショートカット・Shift+矢印は文字の選択）
  *   - 入力欄（input・textarea・select・contenteditable）にフォーカスがある
- *   - Space で、ボタンなど Space で押せる部品にフォーカスがある（リンクは Space では押されないので、本文を動かす）
  *   - 鑑賞モード中（本文を伏せていてスクロールも止めてある）／メニュー・シート・確認・初回の案内が開いている
  *   - ほかの処理が preventDefault したキー
+ *
+ * Space（2026-12-03〜。それまでは Space で進み Shift+Space で戻った）:
+ *   本文を動かさない。PageUp/PageDown があるので要らず、縦書きと横書きで同じ動きにする（作者の判断）。ブラウザ自身の Space の
+ *   送りも止める：本文の器にフォーカスがあるとき、ブラウザが自分で器を 1 画面送る（Chromium では縦書きでも）ので、止めないと
+ *   フォーカスの位置やブラウザで動きが分かれる。止めないのは、Space で押せる部品（ボタンなど）・入力欄にフォーカスがあるとき（押す・打つのに使う）と、
+ *   鑑賞モード・メニューやシートが開いているとき（シートの中のスクロールはブラウザに任せる）
  */
 
 import * as axis from './axis';
 import * as immersive from './immersive';
 
-// PageUp/PageDown・Space で動く量（進行軸の表示長に対する比）。ブラウザの既定（1 画面の 87.5%）に合わせ、前の画面の端を少し残す。
+// PageUp/PageDown で動く量（進行軸の表示長に対する比）。ブラウザの既定（1 画面の 87.5%）に合わせ、前の画面の端を少し残す。
 const PAGE_RATIO = 0.875;
 // 本文の行の高さが読めないとき（line-height: normal など）の 1 行ぶん（px）。ブラウザの矢印キーの既定に合わせる。
 const LINE_FALLBACK_PX = 40;
@@ -38,7 +44,7 @@ let _pending: { target: number; at: number } | null = null;
 
 // キーで本文を動かさない入力欄。
 const EDITABLE_SELECTOR = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
-// Space で押せる部品（Space はこちらに譲る）。リンクは入れない：リンクを押すのは Enter で、Space では押されない。
+// Space で押せる部品（Space はこちらに譲る）。リンクは入れない：リンクを押すのは Enter で、Space では押されない（ブラウザの送りを止める）。
 const SPACE_ACTIVATES_SELECTOR = 'button, summary, [role="button"], [role="tab"]';
 
 export type KeyInput = {
@@ -58,9 +64,7 @@ export type KeyAction =
 // キーの組み合わせと書字方向から、本文の動かし方を決める。受けないキーは null。
 // resolveKey(input: KeyInput): KeyAction | null
 export function resolveKey(input: KeyInput): KeyAction | null {
-    if (input.ctrl || input.alt || input.meta) return null;
-    if (input.key === ' ') return { kind: 'by', unit: 'page', dir: input.shift ? -1 : 1 };
-    if (input.shift) return null;
+    if (input.ctrl || input.alt || input.meta || input.shift) return null;
     switch (input.key) {
         case 'ArrowDown': return { kind: 'by', unit: 'line', dir: 1 };
         case 'ArrowUp': return { kind: 'by', unit: 'line', dir: -1 };
@@ -94,6 +98,10 @@ export function init(): void {
 // _onKeyDown(e: KeyboardEvent): void
 function _onKeyDown(e: KeyboardEvent): void {
     if (e.defaultPrevented) return;
+    if (e.key === ' ') {
+        _blockSpace(e);
+        return;
+    }
     const action = resolveKey({ key: e.key, shift: e.shiftKey, ctrl: e.ctrlKey, alt: e.altKey, meta: e.metaKey, mode: axis.getMode() });
     if (!action) {
         // スクロール以外のキー（Tab など）は、フォーカスの移動で本文を動かすことがある。キーの行き先はもう当てにならない。
@@ -103,7 +111,6 @@ function _onKeyDown(e: KeyboardEvent): void {
     if (immersive.isImmersive() || immersive.isOverlayOpen()) return;
     if (e.target instanceof Element) {
         if (e.target.closest(EDITABLE_SELECTOR)) return;
-        if (e.key === ' ' && e.target.closest(SPACE_ACTIVATES_SELECTOR)) return;
     }
     const container = document.getElementById('main-container');
     if (!container) return;
@@ -122,6 +129,15 @@ function _onKeyDown(e: KeyboardEvent): void {
     }
     _pending = smooth ? { target, at: performance.now() } : null;
     axis.scrollProgressTo(container, target, smooth);
+}
+
+// Space はブラウザの送りも止める（冒頭の「Space」）。ボタン・入力欄・鑑賞モード・メニューやシートの間は止めない。
+// _blockSpace(e: KeyboardEvent): void
+function _blockSpace(e: KeyboardEvent): void {
+    if (e.ctrlKey || e.altKey || e.metaKey) return;
+    if (immersive.isImmersive() || immersive.isOverlayOpen()) return;
+    if (e.target instanceof Element && e.target.closest(`${EDITABLE_SELECTOR}, ${SPACE_ACTIVATES_SELECTOR}`)) return;
+    e.preventDefault();
 }
 
 // 動かす量の起点（forward px）。滑らかに動いている途中なら、その行き先。そうでなければ今の位置。
