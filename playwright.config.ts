@@ -17,7 +17,8 @@
  * `test:e2e` のスクリプトが自動で入れるのは chromium だけ。
  * ブラウザによって今は通らない検査は、e2e/_browser-gaps.ts の表に載せて、そのブラウザでだけ飛ばす（_fixtures.ts）。
  * Playwright の WebKit は Windows 向けに組まれたもので、本物の Safari と完全には一致しない。
- * CI 接続はしない（ローカル既定・重いので当面外す）。
+ * CI：deploy.yml がブラウザごとのジョブでこの設定を使う（Linux で 3 つ、macOS で WebKit。2026-12-03〜。
+ * plans/2026-12-02-check-gates-hardening.md の段階 4）。CI では報告を HTML でも書き、落ちた回だけ成果物として残す。
  *
  * 並列：ワーカー 3 本（2026-11-27〜。それまでは 1 本）。ファイル×ブラウザの単位で並べ、同じファイルの中は順番に回す
  *      （`fullyParallel: false`）。検査は 1 件ごとに新しいブラウザコンテキストで動くので、`localStorage` は検査のあいだで
@@ -37,7 +38,8 @@ export default defineConfig({
     retries: 0,
     // test.only が残っていたら、その 1 件だけ回して緑にせず、全体を失敗させる（2026-12-03〜）
     forbidOnly: true,
-    reporter: [['list']],
+    // CI：list に加えて、落ちた検査を GitHub の画面に注釈で出し（github）、成果物用に HTML の報告を書く
+    reporter: process.env.CI ? [['list'], ['github'], ['html', { open: 'never' }]] : [['list']],
     use: {
         baseURL: 'http://127.0.0.1:4174/lirmena/',
         trace: 'retain-on-failure',

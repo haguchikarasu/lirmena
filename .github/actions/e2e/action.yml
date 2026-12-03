@@ -1,0 +1,38 @@
+name: e2e
+description: >-
+  Playwright の e2e を 1 つのブラウザで全件回す（plans/2026-12-02-check-gates-hardening.md の段階 4）。
+  deploy.yml の e2e・e2e-macos と、pr-check.yml の e2e が使う（ジョブごとに同じ手順を書かないため。中身を変えるとどれにも効く）。
+  先に actions/checkout を済ませておくこと。落ちたときの報告の保存（upload-artifact）は呼ぶ側のジョブが行う。
+
+inputs:
+  project:
+    description: playwright.config.ts の projects の名前（chromium・firefox・webkit）
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+      with:
+        node-version: 22
+        cache: npm
+    - run: npm ci
+      shell: bash
+    # ブラウザと、Linux ではブラウザが要る OS のライブラリを入れる（macOS では --with-deps は何もしない）
+    - name: ブラウザを入れる
+      run: npx playwright install --with-deps "$PROJECT"
+      shell: bash
+      env:
+        PROJECT: ${{ inputs.project }}
+    # Linux のランナーには読者の環境に近い日本語のフォントが無い（--with-deps が入れるのは IPA ゴシックなどの最小限）。
+    # 縦書きの字の幅・行の高さが変わると配置の検査の前提が崩れるので、Android と同じ Noto CJK を入れる。macOS にはヒラギノがある
+    - name: 日本語のフォント（Linux だけ）
+      if: runner.os == 'Linux'
+      run: sudo apt-get install -y --no-install-recommends fonts-noto-cjk
+      shell: bash
+    # 設定は playwright.config.ts（webServer が build して 4174 で preview を立てる。CI では手元の目視とぶつからない）
+    - name: e2e
+      run: npx playwright test --project="$PROJECT"
+      shell: bash
+      env:
+        PROJECT: ${{ inputs.project }}

@@ -6,6 +6,14 @@ name: Deploy to GitHub Pages
 #   build ジョブの中から改ざんしたページを公開できてしまう
 # - actions はタグではなくコミット SHA で固定する（タグは付け替えられる）。行末の版は人間向けの目印。
 #   更新は Dependabot の PR か、手で SHA を差し替える
+#
+# e2e（plans/2026-12-02-check-gates-hardening.md の段階 4）：
+# - changes ジョブが「最後に deploy が成功した run のコミット」から public/ の外が変わったかを見て、変わっていなければ e2e を飛ばす
+#   （コンテンツだけの公開では e2e を回さない。判定は .github/scripts/site-changed.sh）
+# - いまは試行中で、e2e が落ちても公開は止めない（continue-on-error。deploy は e2e を待たない）。止めない形のあいだに
+#   Linux・macOS でだけ落ちる検査を直し、それから止める形にする（計画の 4-3・4-4）
+# - e2e のジョブは「失敗したジョブだけ再実行」で緑にしない。揺れる検査が 2 回目に通っただけで緑になるため（計画の F11）。
+#   落ちたら成果物（報告と trace）を見て、検査かサイトを直す
 
 on:
   push:
@@ -19,6 +27,81 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # public/ の外が変わったか（site=true / false）。迷ったら true
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read  # gh run list で、最後に成功した deploy の run を探す
+    outputs:
+      site: ${{ steps.judge.outputs.site }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0  # 起点（最後に成功した run のコミット）まで届くように
+          persist-credentials: false
+      - id: judge
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: bash .github/scripts/site-changed.sh
+
+  # Linux で 3 ブラウザ（ブラウザごとに 1 ジョブ）
+  e2e:
+    needs: changes
+    if: needs.changes.outputs.site == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    continue-on-error: true  # 段階 4 の試行中だけ（計画の 4-1・F7）。4-4 で外す
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/e2e
+        with:
+          project: ${{ matrix.project }}
+      - name: 落ちたときの報告と trace を残す
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-linux-${{ matrix.project }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
+  # macOS の WebKit（本物の Safari に近い。Windows・Linux の WebKit とは別の組み立て）。
+  # Linux の e2e と別のジョブにしているのは、止める形にしたあとも、これだけは止めない形で残せるようにするため（計画の 4-2）
+  e2e-macos:
+    needs: changes
+    if: needs.changes.outputs.site == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 40
+    continue-on-error: true  # 止める形にするかは、揺れ具合を見て作者と決める
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/e2e
+        with:
+          project: webkit
+      - name: 落ちたときの報告と trace を残す
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-macos-webkit
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
   build:
     runs-on: ubuntu-latest
     permissions:
