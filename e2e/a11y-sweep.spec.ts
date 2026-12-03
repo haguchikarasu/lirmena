@@ -6,7 +6,7 @@
  *
  * 見る画面：目次・本文（横書き・縦書き）・タイトル（01-00）・用語集。それぞれ PC（1280×800）とスマホ（390×844 touch）。
  *   検査は画面×幅ごとに 1 件（先の画面で落ちても、後ろの画面が見られるように）。開いた直後の状態だけを見る（シートは開かない）。
- *   本文だけは 2 つの状態を見る：開いた直後の開幕（黒い余白に「もどる」「読み進める」。文字は画面に見えている物だけ）と、「読み進める」の後。
+ *   本文だけは 2 つの状態を見る：開いた直後の開幕（黒い余白に「もどる」「読み進める」。文字と押せる部品は画面に見えている物だけ）と、「読み進める」の後。
  *
  * 見るもの：
  *   1. 押せる範囲（WCAG 2.5.8）：見えている操作部品（a[href]・button・input・select・textarea・summary・role が button などの物）が、
@@ -74,7 +74,9 @@ type Screen = { name: string; open: (page: Page) => Promise<void>; phases?: Phas
 
 // 本文の 2 つの状態：開いた直後の開幕（本文の前の黒い余白に「もどる」「読み進める」）と、「読み進める」で本文に入った後
 const READER_PHASES: Phase[] = [
-    // 開幕の黒い余白は本文の地と違う（読み進めると背景の絵が出る）ので、開幕では画面に見えている文字だけを見る
+    // 開幕の黒い余白は本文の地と違う（読み進めると背景の絵が出る）ので、開幕では画面に見えている文字だけを見る。
+    // 押せる部品も、開幕で画面に見えている物だけを測る（画面の外の部品＝本文の末尾のボタンなどは、スクロールすると開幕を抜けるので
+    // 開幕の状態では押せない。測るために寄せると、開幕にだけ出る「もどる」と重なる。CI の Linux で、本文の長さが変わって実際に起きた）
     { name: '開幕', viewportOnly: true, go: async (page) => { await expect(page.locator('html')).toHaveClass(/\bat-opening\b/); } },
     {
         name: '読み進めた後',
@@ -140,9 +142,12 @@ type TargetResult = {
     spaced: string[];          // 24×24 未満だが、間隔の例外に当たる
 };
 
-/** 押せる範囲（WCAG 2.5.8）を画面の中で測る */
-async function sweepTargets(page: Page): Promise<TargetResult> {
-    return page.evaluate(() => {
+/**
+ * 押せる範囲（WCAG 2.5.8）を画面の中で測る。
+ * viewportOnly＝開いた時点で画面に見えている部品だけを測る（collectTexts と同じ。開幕で使う）
+ */
+async function sweepTargets(page: Page, viewportOnly: boolean): Promise<TargetResult> {
+    return page.evaluate((onlyInView) => {
         const SEL = 'a[href], button, input:not([type="hidden"]), select, textarea, summary, '
             + '[role="button"], [role="link"], [role="tab"], [role="radio"], [role="checkbox"], [role="switch"], [role="menuitem"], [role="option"]';
         const MIN = 24;
@@ -170,6 +175,10 @@ async function sweepTargets(page: Page): Promise<TargetResult> {
             const label0 = labels?.[0];
             if (label0 && shown(label0)) t = label0;
             else if (!shown(el)) continue;
+            if (onlyInView) {
+                const r = t.getBoundingClientRect();
+                if (r.right <= 0 || r.bottom <= 0 || r.left >= innerWidth || r.top >= innerHeight) continue;
+            }
             if (!targets.includes(t) && !targets.some((o) => o !== t && o.contains(t) && o.matches(SEL))) targets.push(t);
         }
         // 当たった要素が属する対象（無ければ null）
@@ -245,7 +254,7 @@ async function sweepTargets(page: Page): Promise<TargetResult> {
         document.documentElement.scrollLeft = 0;
         for (const [el, top, left] of scrolled) { el.scrollTop = top; el.scrollLeft = left; }
         return res;
-    });
+    }, viewportOnly);
 }
 
 /**
@@ -406,7 +415,7 @@ for (const env of ENVS) {
                     const at = phase.name ? `［${phase.name}］` : '';
 
                     // 1. 押せる範囲
-                    const t = await sweepTargets(page);
+                    const t = await sweepTargets(page, phase.viewportOnly ?? false);
                     note(`${at}押せる範囲：測った部品`, String(t.measured));
                     if (t.spaced.length) note(`${at}押せる範囲：24 未満だが間隔の例外で合格`, `${t.spaced.length} 件：${t.spaced.join(' ／ ')}`);
                     if (t.inline.length) note(`${at}押せる範囲：文の中のリンク（例外）`, `${t.inline.length} 件`);

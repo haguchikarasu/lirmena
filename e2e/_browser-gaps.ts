@@ -12,12 +12,13 @@
  * （Playwright の Firefox だけの差、Safari の既知の未対応＝作者が「今のまま」と決めた）。一覧と経緯は plans/2026-11-26-e2e-firefox-webkit.md。
  *
  * 行の読み方：file は spec のファイル名、title は検査名に含まれる文字列（か正規表現）。同じ文字列を含む検査が
- * 複数あれば全部に当たる（縦書き・横書きで回している検査など）。
+ * 複数あれば全部に当たる（縦書き・横書きで回している検査など）。platforms があれば、その OS で回したときだけ当たる
+ * （CI の Linux・macOS で回すようになって、同じブラウザでも OS で結果が分かれた物がある。2026-12-03〜）。
  *
  * IF:
  *   BROWSER_GAPS … 表そのもの
- *   findBrowserGap(file, title, browser) … 当たる行があれば返す。無ければ undefined
- * 依存: なし（Playwright にも依存しない＝表の中身だけを単体で確かめられる）
+ *   findBrowserGap(file, title, browser, platform) … 当たる行があれば返す。無ければ undefined
+ * 依存: なし（Playwright にも依存しない＝表の中身だけを単体で確かめられる。OS は Node の process.platform）
  */
 
 export type GapBrowser = 'firefox' | 'webkit';
@@ -26,6 +27,8 @@ export type BrowserGap = {
     file: string;
     title: string | RegExp;
     browsers: GapBrowser[];
+    /** 当たる OS（Node の process.platform。'win32'・'darwin'・'linux'）。省略＝どの OS でも */
+    platforms?: NodeJS.Platform[];
     reason: string;
 }
 
@@ -41,8 +44,10 @@ export const BROWSER_GAPS: BrowserGap[] = [
     // ── WebKit だけ ──
     {
         file: 'toc-page.spec.ts', title: '背景の上でホイールを回しても裏のページが動かない', browsers: ['webkit'],
+        platforms: ['win32', 'darwin'],
         reason: 'Safari の既知の未対応（_sheet.css のコメントの制約）。スクロールしない器（::backdrop）の overscroll-behavior に'
-            + '対応していない（WebKit bug 176454）。Safari の読者は、シートを開いたまま背景の上でスクロールすると裏が動く',
+            + '対応していない（WebKit bug 176454）。Safari の読者は、シートを開いたまま背景の上でスクロールすると裏が動く。'
+            + 'Linux の WebKit（GTK 版。Safari ではない）では裏が動かず通る（2026-12-03 の CI）ので、Windows と macOS だけ',
     },
 ];
 
@@ -51,12 +56,14 @@ export const BROWSER_GAPS: BrowserGap[] = [
  * @param file    spec のファイル名（パスでもよい。末尾のファイル名で比べる）
  * @param title   検査名（describe を含まない、test() に渡した名前）
  * @param browser Playwright の browserName（'chromium' | 'firefox' | 'webkit'）
+ * @param platform 回している OS（既定は process.platform）
  * @returns 当たる行。Chromium と、表に無い検査は undefined
  */
-export function findBrowserGap(file: string, title: string, browser: string): BrowserGap | undefined {
+export function findBrowserGap(file: string, title: string, browser: string, platform: NodeJS.Platform = process.platform): BrowserGap | undefined {
     const name = file.replace(/\\/g, '/').split('/').pop() ?? file;
     return BROWSER_GAPS.find(g =>
         g.file === name
         && (g.browsers as string[]).includes(browser)
+        && (g.platforms === undefined || g.platforms.includes(platform))
         && (typeof g.title === 'string' ? title.includes(g.title) : g.title.test(title)));
 }

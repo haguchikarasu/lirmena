@@ -38,9 +38,13 @@ type GuardOptions = {
  * WebKit：ページを移る最中（再読み込み・戻る）に打ち切られた取得を、同じオリジンでも「access control checks」で失敗したと
  *   pageerror で知らせる（2026-12-03 の全件で resume A14 が 1 回。サイトは title.ts で失敗を捕まえている）。
  *   このサイトは別のオリジンへ fetch しないので、同じオリジン（テストの配信先 127.0.0.1）の物に限って数えない
+ * WebKit：「ResizeObserver loop completed with undelivered notifications」（CI の macOS で用語集ページが 1 回。2026-12-03）。
+ *   ResizeObserver の通知の中で大きさが変わり、残りの通知を次のフレームへ回した、という知らせで、通知は失われない（仕様の動き）。
+ *   用語集ページは上の帯の高さを ResizeObserver で追っている（glossary-page.ts）
+ * 照らすのは「pageerror: 文」の形の 1 行（2026-12-03 まで pageerror を接頭辞なしで照らしていて、この表が効いていなかった）
  */
 const BROWSER_NOISE: Partial<Record<string, RegExp>> = {
-    webkit: /^pageerror: .*\/\/?127\.0\.0\.1:\d+\/\S* due to access control checks\.?$/,
+    webkit: /^pageerror: (.*\/\/?127\.0\.0\.1:\d+\/\S* due to access control checks\.?|ResizeObserver loop completed with undelivered notifications\.?)$/,
 };
 
 /** 先付けの無い土台（firstrun.spec.ts 用）。コンソールのエラーの見張りだけが掛かる */
@@ -58,12 +62,24 @@ export const plainTest = base.extend<GuardOptions & { consoleGuard: undefined }>
             if (!allowed(line)) found.push(line);
         });
         context.on('weberror', (err) => {
-            const text = err.error().message;
-            if (!allowed(text)) found.push(`pageerror: ${text}`);
+            const line = `pageerror: ${err.error().message}`;
+            if (!allowed(line)) found.push(line);
         });
         await use(undefined);
         expect(found, 'ページがコンソールにエラーを出した（わざとなら test.use({ allowConsoleErrors }) に書く）').toEqual([]);
     }, { auto: true }],
+    // macOS の WebKit では Tab を Option+Tab に読み替える（CI の macOS のジョブ。2026-12-03〜）。
+    // macOS の Safari は初期の設定（「Tab キーで各項目を強調表示」が切れている）だと、Tab で止まるのは文字の入力欄などだけで、
+    // ボタン・リンク・チェックボックスには止まらない。キーボードで操作する人は Option+Tab を使う（設定を入れれば Tab でも同じ順に止まる）。
+    // 検査が見たいのは「止まる順」なので、macOS ではその押し方に替える。page.keyboard.press の 'Tab'・'Shift+Tab' だけを替える
+    page: async ({ page, browserName }, use) => {
+        if (browserName === 'webkit' && process.platform === 'darwin') {
+            const keyboard = page.keyboard;
+            const press = keyboard.press.bind(keyboard);
+            keyboard.press = (key, options) => press(key === 'Tab' ? 'Alt+Tab' : key === 'Shift+Tab' ? 'Alt+Shift+Tab' : key, options);
+        }
+        await use(page);
+    },
 });
 
 export const test = plainTest.extend<{ browserGap: undefined }>({
