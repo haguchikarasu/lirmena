@@ -6,10 +6,16 @@
  * 見るのは 2 つ：
  *   - 行に使える長さ（段落の箱の書字方向の長さ）が「上限の文字数 × 1 文字の送り（文字サイズ × 1.1）」ちょうど（＋スクロールバーの
  *     見込み 10px まで）。ブラウザや字体によらない
- *   - 実際の 1 行の文字数（ルビなどの無い長い段落を字ごとの矩形で数えた、行ごとの字数の最大値）。字体の字幅が 1em のときだけ見る
- *     （Windows 版の Playwright WebKit は日本語の字体が代わりの字体になり、字幅が 1em より狭い＝同じ長さに多く入る。
- *     本物の Safari の字体は 1em。CI の Linux の Chromium は、15.4px の字の送りを整数の 15px に丸めるらしく、small で 41 文字入った）。
- *     字幅は、段落の頭の 20 字を折り返さない仮の箱に組んで測る（行の字の間隔は両端揃えで広がるので、行からは測れない）
+ *   - 実際の 1 行の文字数（ルビなどの無い長い段落を字ごとの矩形で数えた、行ごとの字数の最大値）。
+ *     実際に描かれた字の送り（字幅＋字間。段落の頭の 20 字を折り返さない仮の箱に組んで測る。行の字の間隔は両端揃えで
+ *     広がるので、行からは測れない）で、次の 2 つを見る：
+ *     - 描かれた字の送りが 1 文字の送りの ±1% に収まる（字幅が 1em）とき：上限の文字数ちょうど（仕様のとおり）
+ *     - ±3% に収まるとき：行に使える長さに、描かれた字の送りで入るだけの文字数（floor(長さ ÷ 送り)）。
+ *       CI の Linux の Chromium は、15.4px の字を 15px に丸めて描くらしく（送りが 2.4% 短い）、small では 41 文字になる。
+ *       これは割り切った（2026-12-03。作者「重いなら Linux は諦めていい。その場合も Linux の仕様から予想される値を期待値に」）。
+ *       厳密に 40 文字にするには、描かれた字幅を JavaScript で測って箱の幅を決める作りが要る
+ *     - それより外れる（Windows 版の Playwright WebKit は日本語の字体が代わりの字体になり、字幅が 15% ほど狭い。本物の Safari の
+ *       字体は 1em）ときは、字数を見ない（字によって幅が違い、頭の 20 字の送りから行の字数を予想できない）
  * 端末の判定（data-device）は pointer: coarse で決まるので、ここではどの幅でも PC の扱い（文字サイズのプリセットが PC のもの）。
  */
 
@@ -18,11 +24,17 @@ import type { Page } from '@playwright/test';
 
 const READER = '/lirmena/contents/01-01.html';
 
-/** 行に使える長さが、ちょうど limit 文字分（スクロールバーの見込みの 10px まで）。字幅が 1em の字体なら、実際の 1 行も limit 文字 */
-function expectCapped(m: { chars: number; room: number; advance: number; natural: number; fullWidth: boolean }, limit: number): void {
+/**
+ * 行に使える長さが、ちょうど limit 文字分（スクロールバーの見込みの 10px まで）。実際の 1 行の字数は、描かれた字の送りから
+ * 予想される値（字幅が 1em なら limit 文字）。冒頭の説明を参照
+ */
+function expectCapped(m: Measure, limit: number): void {
     expect(m.room).toBeGreaterThanOrEqual(limit * m.advance - 0.5);
     expect(m.room).toBeLessThan(limit * m.advance + 10.5);
-    if (m.fullWidth) expect(m.chars, `字幅 ${m.natural.toFixed(3)}px・1 文字の送り ${m.advance.toFixed(3)}px・行に使える長さ ${m.room.toFixed(1)}px`).toBe(limit);
+    const ratio = m.natural / m.advance;
+    const info = `描かれた字の送り ${m.natural.toFixed(3)}px・1 文字の送り ${m.advance.toFixed(3)}px（比 ${ratio.toFixed(4)}）・行に使える長さ ${m.room.toFixed(1)}px`;
+    if (Math.abs(ratio - 1) < 0.03) expect(m.chars, `描かれた字の送りで入るだけの字数（${info}）`).toBe(Math.floor((m.room + 0.5) / m.natural));
+    if (Math.abs(ratio - 1) < 0.01) expect(m.chars, `字幅が 1em なら上限の字数（${info}）`).toBe(limit);
 }
 
 async function open(page: Page, writingMode: 'vertical' | 'horizontal', fontSize: 'small' | 'medium' | 'large'): Promise<void> {
@@ -34,7 +46,7 @@ async function open(page: Page, writingMode: 'vertical' | 'horizontal', fontSize
     await expect(page.locator('html')).toHaveAttribute('data-writing-mode', writingMode);
 }
 
-type Measure = { chars: number; band: number; viewport: number; room: number; advance: number; natural: number; fullWidth: boolean };
+type Measure = { chars: number; band: number; viewport: number; room: number; advance: number; natural: number };
 /** 1 行の文字数（行ごとの字数の最大値）、本文帯の書字方向の長さ、行に使える長さ、1 文字の送り（文字サイズ × 1.1） */
 const measure = (page: Page): Promise<Measure> => page.evaluate(() => {
     const vertical = document.documentElement.getAttribute('data-writing-mode') === 'vertical';
@@ -68,8 +80,6 @@ const measure = (page: Page): Promise<Measure> => page.evaluate(() => {
     return {
         chars: Math.max(...lines.values()), band: vertical ? r.height : r.width, viewport: vertical ? innerHeight : innerWidth,
         room: vertical ? pr.height : pr.width, advance, natural,
-        // 字幅が 1em なら、実測の送りは文字サイズ × 1.1 と同じ（字の位置の丸めの誤差 1% まで。手元の Chromium・Firefox は 0.5% 以内、Windows の WebKit は 15% 狭い）
-        fullWidth: Math.abs(natural / advance - 1) < 0.01,
     };
 });
 
