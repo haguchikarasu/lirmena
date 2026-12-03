@@ -81,6 +81,27 @@ async function nextInView(page: Page): Promise<boolean> {
 }
 
 // 読書点マーカーの進行軸上の位置（縦書き＝left、横書き＝top。px）
+// 見えない知らせ（#reading-anchor-status）に書かれた文を、ページの中で順に記録し始める。
+// 知らせは書いてから 1 秒で消える（tutorial.ts の ANNOUNCE_MS）。検査から欄を読みに行くと、遅い runner では往復の間に
+// 消えていることがある（2026-12-03 の CI の macOS で R2 が落ちた）。書かれたことを、読みに行く速さに関係なく確かめるため
+async function recordAnnouncements(page: Page): Promise<void> {
+    await page.evaluate(() => {
+        const el = document.getElementById('reading-anchor-status');
+        if (!el) throw new Error('#reading-anchor-status が無い');
+        const seen: string[] = [];
+        (window as unknown as { __announced: string[] }).__announced = seen;
+        new MutationObserver(() => {
+            const t = el.textContent;
+            if (t) seen.push(t);
+        }).observe(el, { childList: true, characterData: true, subtree: true });
+    });
+}
+
+// recordAnnouncements のあとに書かれた知らせ（空になったのは数えない）
+async function announced(page: Page): Promise<string[]> {
+    return page.evaluate(() => (window as unknown as { __announced: string[] }).__announced);
+}
+
 async function markerAt(page: Page): Promise<number> {
     return page.evaluate(() => {
         const rEl = document.getElementById('reading-anchor');
@@ -115,6 +136,7 @@ for (const mode of MODES) {
             await page.keyboard.press('Tab');
             await expect(cap(page)).toBeFocused();
             const at0 = await markerAt(page);
+            await recordAnnouncements(page);
 
             // 値を増やすキー（縦書き＝→、横書き＝↑）＝読み始め側（縦書き＝右、横書き＝上）へ
             const plus = mode === 'vertical' ? 'ArrowRight' : 'ArrowUp';
@@ -124,11 +146,11 @@ for (const mode of MODES) {
             const at1 = await markerAt(page);
             if (mode === 'vertical') expect(at1, '縦書きは右へ動く').toBeGreaterThan(at0);
             else expect(at1, '横書きは上へ動く').toBeLessThan(at0);
-            await expect(page.locator('#reading-anchor-status')).toHaveText('読書点を読み始め側へ動かしました');
+            await expect.poll(() => announced(page), { message: '向きの知らせ' }).toEqual(['読書点を読み始め側へ動かしました']);
 
             await page.keyboard.press(`Shift+${minus}`);
             await expect.poll(() => saved(page)).toBe('37');
-            await expect(page.locator('#reading-anchor-status')).toHaveText('読書点を読み終わり側へ動かしました');
+            await expect.poll(() => announced(page), { message: '向きの知らせ' }).toEqual(['読書点を読み始め側へ動かしました', '読書点を読み終わり側へ動かしました']);
             expect(Math.abs((await settle(page)) - before), '読書点のキーで本文は動かない').toBeLessThanOrEqual(1);
             await expect(cap(page), 'フォーカスは読書点のまま').toBeFocused();
 
