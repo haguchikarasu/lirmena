@@ -33,7 +33,7 @@
  *   - Escape・メニュー外のクリックやタップで閉じる（ブラウザの light dismiss。ここに手書きの処理は無い）
  *   - ここが足すのは 4 つ：aria-expanded の同期／キーボードで開いたときだけ先頭の項目へフォーカスを入れる
  *     （マウスやタップで開いたときはボタンに残す）／閉じるときフォーカスが中にあればボタンへ戻す／
- *     フォーカスがメニューの外へ出たら閉じる（Tab で出たとき）
+ *     フォーカスがメニューの外へ出たら閉じる（Tab で出たとき。macOS の Safari の Option+Tab も）
  *   - 開いているかは _panel.matches(':popover-open') で見る（immersive.ts の isOverlayOpen も同じ擬似クラスを読む）
  *   - シートや確認（<dialog> の showModal）を開くと、ブラウザが popover を閉じる。項目の click は先に自分で閉じる
  *
@@ -280,12 +280,14 @@ function _registerEvents(): void {
 
     document.addEventListener('keydown', (e) => {
         if (!_isOpen()) return;
-        if (e.ctrlKey || e.altKey || e.metaKey) return;
         const items = _enabledItems();
         const idx = items.indexOf(document.activeElement as HTMLButtonElement);
         // 最後の項目からの Tab：メニューはページの最後の部品なので、フォーカスはページの外（ブラウザの UI）へ出て
-        // focusin が来ない。ここで閉じる（フォーカスはいったんボタンへ戻り、Tab の既定の動きでその先へ進む）
-        if (e.key === 'Tab' && !e.shiftKey && idx === items.length - 1) { _close(); return; }
+        // focusin が来ない。ここで閉じる（フォーカスはいったんボタンへ戻り、Tab の既定の動きでその先へ進む）。
+        // Option（Alt）+Tab も同じに扱う：macOS の Safari は初期の設定ではボタンに Tab で止まらず、キーボードで操作する人は
+        // Option+Tab で進む（2026-12-03 まで Alt 付きを無視していて、Safari ではメニューが開いたまま残った）
+        if (e.key === 'Tab' && !e.shiftKey && !e.ctrlKey && !e.metaKey && idx === items.length - 1) { _close(); return; }
+        if (e.ctrlKey || e.altKey || e.metaKey) return;
         let next: HTMLButtonElement | undefined;
         // フォーカスが項目に無いとき（マウスで開いた直後）は、↓ で先頭へ入る。端では止まる（回り込まない）
         if (e.key === 'ArrowDown') next = items[idx + 1] ?? items[idx];

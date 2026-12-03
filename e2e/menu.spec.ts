@@ -202,6 +202,18 @@ test.describe('開いている間のキー', () => {
                 }), 'フォーカスが閉じたパネルの中に残らない').toBe(false);
     });
 
+    // macOS の Safari でキーボードで操作する人は Option+Tab で進む（初期の設定では Tab でボタンに止まらない）。
+    // Option（Alt）付きの Tab も、最後の項目から外へ出たら閉じる（2026-12-03 まで Alt 付きを無視していて、開いたまま残った）
+    test('M7c Option（Alt）+Tab でも、最後の項目から外へ出ると閉じる', async ({ page }) => {
+        await openReader(page);
+        await openByKeyboard(page);
+        await page.keyboard.press('End');
+        await expect(item(page, '共有')).toBeFocused();
+        await page.keyboard.press('Alt+Tab');
+        await expect(toggle(page)).toHaveAttribute('aria-expanded', 'false');
+        await expect(panel(page)).toBeHidden();
+    });
+
     test('M7b Shift+Tab（#menu-toggle から）でメニューの外へ出ると閉じる。ボタンへは引き戻さない', async ({ page }) => {
         await openReader(page);
         await openByKeyboard(page);
