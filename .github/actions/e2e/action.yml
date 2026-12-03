@@ -1,7 +1,7 @@
 name: e2e
 description: >-
   Playwright の e2e を 1 つのブラウザで全件回す（plans/2026-12-02-check-gates-hardening.md の段階 4）。
-  deploy.yml の e2e・e2e-macos と、pr-check.yml の e2e が使う（ジョブごとに同じ手順を書かないため。中身を変えるとどれにも効く）。
+  deploy.yml と pr-check.yml の e2e・e2e-macos が使う（ジョブごとに同じ手順を書かないため。中身を変えるとどれにも効く）。
   先に actions/checkout を済ませておくこと。落ちたときの報告の保存（upload-artifact）は呼ぶ側のジョブが行う。
 
 inputs:

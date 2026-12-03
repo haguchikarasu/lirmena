@@ -61,7 +61,7 @@ export default tseslint.config(
     },
   },
   {
-    // JS のファイル（e2e/_full.mjs・この設定・depcruise の設定）は型の情報を持たないので、型を使う規則を外す
+    // JS のファイル（この設定・depcruise の設定）は型の情報を持たないので、型を使う規則を外す
     files: ['**/*.js', '**/*.mjs', '**/*.cjs'],
     ...tseslint.configs.disableTypeChecked,
     languageOptions: { globals: { ...globals.node }, parserOptions: { project: false, projectService: false } },

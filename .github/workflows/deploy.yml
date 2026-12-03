@@ -10,8 +10,10 @@ name: Deploy to GitHub Pages
 # e2e（plans/2026-12-02-check-gates-hardening.md の段階 4）：
 # - changes ジョブが「最後に deploy が成功した run のコミット」から public/ の外が変わったかを見て、変わっていなければ e2e を飛ばす
 #   （コンテンツだけの公開では e2e を回さない。判定は .github/scripts/site-changed.sh）
-# - いまは試行中で、e2e が落ちても公開は止めない（continue-on-error。deploy は e2e を待たない）。止めない形のあいだに
-#   Linux・macOS でだけ落ちる検査を直し、それから止める形にする（計画の 4-3・4-4）
+# - Linux の e2e（Chromium・Firefox）が落ちたら公開を止める（2026-12-03〜。計画の 4-4）。deploy は changes・build・e2e を待ち、
+#   e2e が通ったか飛ばされたとき（public/ の下だけの変更）だけ進む。changes が落ちたときも止める（e2e が飛ばされて素通りしないように）
+# - macOS の WebKit（e2e-macos）は止めない形のまま（continue-on-error。deploy も待たない）。runner の速さで揺れる
+#   （2026-12-03 の 2 回目は、検査 1 件が 30 秒を超えるほど遅かった）ので、止める形にするかは揺れ具合を見て作者と決める
 # - e2e のジョブは「失敗したジョブだけ再実行」で緑にしない。揺れる検査が 2 回目に通っただけで緑になるため（計画の F11）。
 #   落ちたら成果物（報告と trace）を見て、検査かサイトを直す
 
@@ -45,19 +47,20 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: bash .github/scripts/site-changed.sh
 
-  # Linux で 3 ブラウザ（ブラウザごとに 1 ジョブ）
+  # Linux で Chromium・Firefox（ブラウザごとに 1 ジョブ）。
+  # Linux の WebKit（GTK 版。GNOME の「Web」などが使う。Safari ではない）は回さない（2026-12-03 作者「gnomeのWebとかサポート対象外だし」）。
+  #   縦書きのキーのスクロールなどが揺れ、Safari の読者の不具合を表さない。Safari に近いのは下の e2e-macos
   e2e:
     needs: changes
     if: needs.changes.outputs.site == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
-    continue-on-error: true  # 段階 4 の試行中だけ（計画の 4-1・F7）。4-4 で外す
     permissions:
       contents: read
     strategy:
       fail-fast: false
       matrix:
-        project: [chromium, firefox, webkit]
+        project: [chromium, firefox]
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
@@ -137,7 +140,13 @@ jobs:
           path: dist
 
   deploy:
-    needs: build
+    needs: [changes, build, e2e]
+    # e2e が飛ばされた（public/ の下だけの変更）ときも進むように、既定の success() ではなく結果を名指しで見る
+    if: >-
+      !cancelled()
+      && needs.changes.result == 'success'
+      && needs.build.result == 'success'
+      && (needs.e2e.result == 'success' || needs.e2e.result == 'skipped')
     runs-on: ubuntu-latest
     permissions:
       pages: write     # Pages へのデプロイ

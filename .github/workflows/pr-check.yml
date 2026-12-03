@@ -7,6 +7,10 @@ name: PR check
 #   pull_request_target（権限ありで走る）は使わない
 # - workflow_dispatch は、Actions の画面から main で手動実行して動作を確かめるため
 # 検査の中身は deploy.yml の build ジョブと揃える（片方だけ直さない）
+# e2e も deploy.yml と同じ形で回す（2026-12-03〜。plans/2026-12-02-check-gates-hardening.md の 4-4）。手順は .github/actions/e2e が持つ。
+# deploy.yml と違って「public/ の外が変わったか」の判定は置かず、PR では毎回回す（PR のイベントには push の起点が無く、
+# Dependabot の PR はほぼ public/ の外を触るので、判定を持ち込む利点が小さい。計画の F3）。
+# e2e のジョブは「失敗したジョブだけ再実行」で緑にしない（揺れる検査が 2 回目に通っただけで緑になるため。計画の F11）
 
 on:
   pull_request:
@@ -37,3 +41,50 @@ jobs:
         run: npm run check
       - name: build（tsc・story-integrity を含む）
         run: npm run build
+
+  # Linux で Chromium・Firefox（deploy.yml の e2e と同じ。Linux の WebKit は回さない）
+  e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [chromium, firefox]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/e2e
+        with:
+          project: ${{ matrix.project }}
+      - name: 落ちたときの報告と trace を残す
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-linux-${{ matrix.project }}
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7
+
+  # macOS の WebKit（deploy.yml の e2e-macos と同じ。止めない形）
+  e2e-macos:
+    runs-on: macos-latest
+    timeout-minutes: 40
+    continue-on-error: true  # 止める形にするかは、揺れ具合を見て作者と決める（deploy.yml と同じ）
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/e2e
+        with:
+          project: webkit
+      - name: 落ちたときの報告と trace を残す
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: e2e-macos-webkit
+          path: |
+            playwright-report/
+            test-results/
+          retention-days: 7

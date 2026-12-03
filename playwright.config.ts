@@ -17,8 +17,11 @@
  * `test:e2e` のスクリプトが自動で入れるのは chromium だけ。
  * ブラウザによって今は通らない検査は、e2e/_browser-gaps.ts の表に載せて、そのブラウザでだけ飛ばす（_fixtures.ts）。
  * Playwright の WebKit は Windows 向けに組まれたもので、本物の Safari と完全には一致しない。
- * CI：deploy.yml がブラウザごとのジョブでこの設定を使う（Linux で 3 つ、macOS で WebKit。2026-12-03〜。
- * plans/2026-12-02-check-gates-hardening.md の段階 4）。CI では報告を HTML でも書き、落ちた回だけ成果物として残す。
+ * CI：deploy.yml・pr-check.yml がブラウザごとのジョブでこの設定を使う（Linux で Chromium・Firefox、macOS で WebKit。2026-12-03〜。
+ * plans/2026-12-02-check-gates-hardening.md の段階 4）。**Linux の 2 つが落ちたら公開を止める**（macOS は止めない）。
+ * Linux の WebKit（Safari ではない GTK 版）は回さない（作者が「サポート対象外」と決めた。揺れて Safari の不具合を表さない）。
+ * public/ の下だけの push では回さない（deploy.yml の changes）。CI では報告を HTML でも書き、落ちた回だけ成果物として残す。
+ * 手元では、実装の途中に関係する検査ファイルだけを回す（playwright.verify.config.ts の test:e2e:verify）。
  *
  * 並列：ワーカー 3 本（2026-11-27〜。それまでは 1 本）。ファイル×ブラウザの単位で並べ、同じファイルの中は順番に回す
  *      （`fullyParallel: false`）。検査は 1 件ごとに新しいブラウザコンテキストで動くので、`localStorage` は検査のあいだで

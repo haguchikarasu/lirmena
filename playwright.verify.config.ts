@@ -11,8 +11,8 @@
  *   npm run preview:verify   … dist-verify/ を 4186 で配信する（先に立てておく。終わったら止める）
  *   npm run test:e2e:verify  … build:verify（型検査のあと dist-verify/ にビルド）をしてから、この設定で e2e を回す
  *                              （`-- <ファイル名>` や `-- --project=chromium` を後ろに付けられる）
- *   npm run test:e2e:full    … 全件を 3 ブラウザで回す。通れば lirmena/.e2e-stamp.json に記録を書く（e2e/_full.mjs・
- *                              e2e/_stamp-reporter.ts。push の前の hook がこの記録を見る）。引数は付けられない
+ * e2e の全件は CI（deploy.yml・pr-check.yml）が回して公開を止める（2026-12-03〜）。手元で全件を回して合格記録を書く
+ * `test:e2e:full` は、そのときにやめた（plans/2026-12-02-check-gates-hardening.md の 4-5）。手元で全件を見たいときは引数なしの test:e2e:verify
  * 見た目の比較（tool/visual-baseline/capture.mjs）も既定で 4186 を見るので、同じ preview を相手に同時に回せる。
  * ただし e2e のビルドが終わってから採取を始める（ビルドの最中は dist-verify/ が入れ替わる）。
  *
@@ -27,8 +27,6 @@ export default {
     ...base,
     use: { ...base.use, baseURL: 'http://127.0.0.1:4186/lirmena/' },
     webServer: undefined,
-    // test.only が残っていたら全件を回さずに失敗させる（その 1 件だけ通って「全件が通った」記録が書かれるのを防ぐ）
+    // test.only が残っていたら全件を回さずに失敗させる（playwright.config.ts と同じ。念のためここにも書く）
     forbidOnly: true,
-    // 全件が 3 ブラウザで通った回だけ記録を書く（_stamp-reporter.ts）。絞り込んだ回は何もしない
-    reporter: [['list'], ['./e2e/_stamp-reporter.ts']],
 };
