@@ -1033,16 +1033,26 @@ test.describe('目次のヒーロー：表紙ギャラリー', () => {
 
     test('ヒーローの絵が届くまで、背景・ロゴ・ボタンを隠して読み込み中の印を出す', async ({ page }) => {
         await mockStoryJson(page, FIXTURE_STORY);
-        await mockThemeFiles(page, { match: '/vol01/theme/hero-wide', ms: 1500 });
-        // 既定の goto は load（画像の到着）まで待つ＝絵が届いた後になる。DOM ができた時点で止める
-        await page.goto('/lirmena/', { waitUntil: 'domcontentloaded' });
-        const loading = () => page.evaluate(() => document.documentElement.hasAttribute('data-hero-loading'));
-        expect(await loading()).toBe(true);
-        await expect(page.locator('#idx-hero-loading')).toBeVisible();
-        await expect(page.locator('#idx-page-bg')).toHaveCSS('opacity', '0');
-        // 届いたら外れる
-        await expect.poll(loading, { timeout: 5000 }).toBe(false);
-        await expect(page.locator('#idx-hero-loading')).toBeHidden();
+        // 絵は、検査が「届けてよい」と合図するまで返さない。以前は 1.5 秒遅らせていたが、CI の遅い runner（macOS）では
+        // ページを開くまでに 1.5 秒以上かかり、読み込み中の印を見る前に絵が届いていた（2026-12-03 の 8 回目の CI）
+        let deliver = (): void => undefined;
+        const gate = new Promise<void>((resolve) => { deliver = resolve; });
+        await mockThemeFiles(page, { match: '/vol01/theme/hero-wide', until: gate });
+        try {
+            // 既定の goto は load（画像の到着）まで待つ＝合図まで進まない。DOM ができた時点で止める
+            await page.goto('/lirmena/', { waitUntil: 'domcontentloaded' });
+            const loading = () => page.evaluate(() => document.documentElement.hasAttribute('data-hero-loading'));
+            expect(await loading()).toBe(true);
+            await expect(page.locator('#idx-hero-loading')).toBeVisible();
+            await expect(page.locator('#idx-page-bg')).toHaveCSS('opacity', '0');
+            // 届いたら外れる
+            deliver();
+            await expect.poll(loading).toBe(false);
+            await expect(page.locator('#idx-hero-loading')).toBeHidden();
+        } finally {
+            // 途中で落ちても、ページを閉じる前に返しておく
+            deliver();
+        }
     });
 });
 

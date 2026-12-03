@@ -11,7 +11,7 @@
 
 import type { Locator, Page } from '@playwright/test';
 import { test, expect } from './_fixtures';
-import { gotoToc, openFromToc, position, scrollForward, setupRoutes, setWritingMode, waitReader } from './_records';
+import { gotoToc, openFromToc, position, scrollForward, settle, setupRoutes, setWritingMode, waitReader } from './_records';
 import { required } from '../src/core/required';
 
 const MODES = ['horizontal', 'vertical'] as const;
@@ -218,11 +218,14 @@ for (const mode of MODES) {
             await expectLandedAt(page, target);
             await expect(page.locator('#scene-content'), '見えないボタンにフォーカスを残さず、本文へ移す').toBeFocused();
             await expect(page.locator('#scene-content'), '本文には枠を出さない').toHaveCSS('outline-style', 'none');
-            const before = await position(page);
+            // Tab の前の位置は、着地のスクロールが止まってから測る。expectLandedAt は着地点まで 4px 以内に来た時点で通るので、
+            // その直後はスクロールの最後の数 px がまだ残っている。以前はそこで測り、残りの分（CI の Linux の Firefox で 3px）を
+            // 「Tab で動いた」と数えて落ちた（2026-12-03 の 8 回目の CI。手元で測ると、Tab の前後の差は 16 回とも 0）
+            const before = await settle(page);
             await page.keyboard.press('Tab');
             await expect(page.locator('#reading-anchor .reading-anchor-cap--top')).toBeFocused();
             await expect(page.locator('html'), '開幕へ巻き戻らない').not.toHaveClass(/at-opening/);
-            expect(Math.abs((await position(page)).progress - before.progress), 'Tab で本文は動かない').toBeLessThanOrEqual(1);
+            expect(Math.abs((await settle(page)) - before), 'Tab で本文は動かない').toBeLessThanOrEqual(1);
             expect(await page.locator('#scene-content').getAttribute('tabindex'), '本文を Tab の停止先・クリックのフォーカス先に残さない').toBeNull();
         });
 

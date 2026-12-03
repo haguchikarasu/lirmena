@@ -19,7 +19,7 @@
 
 import type { Page } from '@playwright/test';
 import { test, expect } from './_fixtures';
-import { position, setupRoutes, setWritingMode, waitReader } from './_records';
+import { position, settle, setupRoutes, setWritingMode, waitReader } from './_records';
 import { required } from '../src/core/required';
 
 const MODES = ['horizontal', 'vertical'] as const;
@@ -44,29 +44,6 @@ async function leaveOpening(page: Page): Promise<void> {
     await page.locator('#opening-start').click();
     await expect(page.locator('html')).not.toHaveClass(/\bat-opening\b/);
     await settle(page);
-}
-
-// 位置が落ち着く（10 フレーム続けて変わらない）まで待って、その位置を返す。滑らかなスクロールの途中の値を読まないため。
-// 上限 240 フレームで諦めて、そのときの位置を返す（タイマーは使わない）
-async function settle(page: Page): Promise<number> {
-    return page.evaluate(() => new Promise<number>((resolve) => {
-        const c = document.querySelector<HTMLElement>('#main-container');
-        if (!c) throw new Error('#main-container が無い');
-        const v = document.documentElement.getAttribute('data-writing-mode') === 'vertical';
-        const read = (): number => (v ? Math.abs(c.scrollLeft) : c.scrollTop);
-        let last = read();
-        let still = 0;
-        let frames = 0;
-        const tick = (): void => {
-            const now = read();
-            still = Math.abs(now - last) < 0.5 ? still + 1 : 0;
-            last = now;
-            frames += 1;
-            if (still >= 10 || frames >= 240) resolve(now);
-            else requestAnimationFrame(tick);
-        };
-        requestAnimationFrame(tick);
-    }));
 }
 
 // 「押したのに動かない」の確認：位置が落ち着いてから、押す前と同じ（±1px）であることを見る
