@@ -7,11 +7,14 @@
  *   - 行に使える長さ（段落の箱の書字方向の長さ）が「上限の文字数 × 1 文字の送り（文字サイズ × 1.1）」ちょうど（＋スクロールバーの
  *     見込み 10px まで）。ブラウザや字体によらない
  *   - 実際の 1 行の文字数（ルビなどの無い長い段落を字ごとの矩形で数えた、行ごとの字数の最大値）。
- *     実際に描かれた字の送り（字幅＋字間。段落の頭の 20 字を折り返さない仮の箱に組んで測る。行の字の間隔は両端揃えで
- *     広がるので、行からは測れない）で、次の 2 つを見る：
+ *     実際に描かれた字の送り（字幅＋字間。いちばん字の多い行の字を、折り返さない仮の箱に組み直して測る。行の字の間隔は
+ *     両端揃えで広がるので、行の中では測れない。段落の頭の字で測ると、行の字と幅が違って外れた＝CI の Linux の Firefox）で、
+ *     次の 2 つを見る：
  *     - 描かれた字の送りが 1 文字の送りの ±1% に収まる（字幅が 1em）とき：上限の文字数ちょうど（仕様のとおり）
- *     - ±3% に収まるとき：行に使える長さに、描かれた字の送りで入るだけの文字数（floor(長さ ÷ 送り)）。
+ *     - ±3% に収まるとき：行に使える長さに、描かれた字の送りで入るだけの文字数（floor((長さ＋字間) ÷ 送り)。行末の字の
+ *       後ろの字間は行に収まらなくてよいので、長さに字間 1 つぶんを足す）。
  *       CI の Linux の Chromium は、15.4px の字を 15px に丸めて描くらしく（送りが 2.4% 短い）、small では 41 文字になる。
+ *       CI の Linux の Firefox は送りが 1.6% 長いが、行末の字間のぶんで 40 文字に収まる。
  *       これは割り切った（2026-12-03。作者「重いなら Linux は諦めていい。その場合も Linux の仕様から予想される値を期待値に」）。
  *       厳密に 40 文字にするには、描かれた字幅を JavaScript で測って箱の幅を決める作りが要る
  *     - それより外れる（Windows 版の Playwright WebKit は日本語の字体が代わりの字体になり、字幅が 15% ほど狭い。本物の Safari の
@@ -33,7 +36,7 @@ function expectCapped(m: Measure, limit: number): void {
     expect(m.room).toBeLessThan(limit * m.advance + 10.5);
     const ratio = m.natural / m.advance;
     const info = `描かれた字の送り ${m.natural.toFixed(3)}px・1 文字の送り ${m.advance.toFixed(3)}px（比 ${ratio.toFixed(4)}）・行に使える長さ ${m.room.toFixed(1)}px`;
-    if (Math.abs(ratio - 1) < 0.03) expect(m.chars, `描かれた字の送りで入るだけの字数（${info}）`).toBe(Math.floor((m.room + 0.5) / m.natural));
+    if (Math.abs(ratio - 1) < 0.03) expect(m.chars, `描かれた字の送りで入るだけの字数（${info}・字間 ${m.spacing.toFixed(2)}px）`).toBe(Math.floor((m.room + m.spacing + 0.5) / m.natural));
     if (Math.abs(ratio - 1) < 0.01) expect(m.chars, `字幅が 1em なら上限の字数（${info}）`).toBe(limit);
 }
 
@@ -46,7 +49,7 @@ async function open(page: Page, writingMode: 'vertical' | 'horizontal', fontSize
     await expect(page.locator('html')).toHaveAttribute('data-writing-mode', writingMode);
 }
 
-type Measure = { chars: number; band: number; viewport: number; room: number; advance: number; natural: number };
+type Measure = { chars: number; band: number; viewport: number; room: number; advance: number; natural: number; spacing: number };
 /** 1 行の文字数（行ごとの字数の最大値）、本文帯の書字方向の長さ、行に使える長さ、1 文字の送り（文字サイズ × 1.1） */
 const measure = (page: Page): Promise<Measure> => page.evaluate(() => {
     const vertical = document.documentElement.getAttribute('data-writing-mode') === 'vertical';
@@ -55,31 +58,34 @@ const measure = (page: Page): Promise<Measure> => page.evaluate(() => {
     if (!p?.firstChild) throw new Error('数えられる段落が無い');
     const tn = p.firstChild;
     const range = document.createRange();
-    const lines = new Map<number, number>();
+    const lines = new Map<number, string>();
     const n = Math.min((tn.textContent ?? '').length, 150);
     for (let i = 0; i < n; i++) {
         range.setStart(tn, i); range.setEnd(tn, i + 1);
         const rc = range.getBoundingClientRect();
         const key = Math.round(vertical ? rc.left : rc.top);
-        lines.set(key, (lines.get(key) ?? 0) + 1);
+        lines.set(key, (lines.get(key) ?? '') + (tn.textContent ?? '').charAt(i));
     }
     const fontPx = parseFloat(getComputedStyle(p).fontSize);
     const advance = fontPx * 1.1;
-    // 字の送りの実測：段落の頭の 20 字を、折り返さない仮の箱に組んで長さを測る（字間を含む。測ったら外す）
+    const spacing = parseFloat(getComputedStyle(p).letterSpacing) || 0;
+    // いちばん字の多い行（同じ字数なら先の行）
+    const longest = [...lines.values()].reduce((a, b) => (b.length > a.length ? b : a), '');
+    // 字の送りの実測：その行の字を、折り返さない仮の箱に組み直して長さを測る（字間を含む。測ったら外す）
     const probe = document.createElement('span');
     probe.style.whiteSpace = 'nowrap';
-    probe.textContent = (tn.textContent ?? '').slice(0, 20);
+    probe.textContent = longest;
     p.appendChild(probe);
     const pb = probe.getBoundingClientRect();
-    const natural = (vertical ? pb.height : pb.width) / 20;
+    const natural = (vertical ? pb.height : pb.width) / longest.length;
     probe.remove();
     const pr = p.getBoundingClientRect();
     const main = document.querySelector('#main-container');
     if (!main) throw new Error('#main-container が無い');
     const r = main.getBoundingClientRect();
     return {
-        chars: Math.max(...lines.values()), band: vertical ? r.height : r.width, viewport: vertical ? innerHeight : innerWidth,
-        room: vertical ? pr.height : pr.width, advance, natural,
+        chars: longest.length, band: vertical ? r.height : r.width, viewport: vertical ? innerHeight : innerWidth,
+        room: vertical ? pr.height : pr.width, advance, natural, spacing,
     };
 });
 
