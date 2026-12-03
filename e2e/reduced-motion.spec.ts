@@ -88,18 +88,34 @@ for (const pref of PREFS) {
                 if (!c) throw new Error('#main-container が無い');
                 return Math.abs(c.scrollLeft);
             });
-            const start = await at();
-            await page.mouse.wheel(0, 200);
-            const nextFrame = await page.evaluate(() => new Promise<number>((res) => {
+            // ホイールを受けた瞬間から 1 秒、描画のたびの位置をページの中で記録する。
+            // 以前はホイールのあとに検査からページへ「次のフレーム」を読みに行っていたが、CI の遅い runner（macOS）では
+            // その往復の間に滑らかなスクロールが終わってしまい、no-preference でも「もう着いている」と出た（2026-12-03 の 7 回目の CI）。
+            // 測る時刻を検査の速さから切り離すため、記録はページの中で取る
+            await page.evaluate(() => {
                 const c = document.getElementById('main-container');
                 if (!c) throw new Error('#main-container が無い');
-                requestAnimationFrame(() => { res(Math.abs(c.scrollLeft)); });
-            }));
-            await page.waitForTimeout(1000);
+                const frames: number[] = [];
+                (window as unknown as { __wheelFrames: number[] }).__wheelFrames = frames;
+                c.addEventListener('wheel', () => {
+                    const t0 = performance.now();
+                    const tick = (): void => {
+                        frames.push(Math.abs(c.scrollLeft));
+                        if (performance.now() - t0 < 1000) requestAnimationFrame(tick);
+                    };
+                    requestAnimationFrame(tick);
+                }, { once: true });
+            });
+            const start = await at();
+            await page.mouse.wheel(0, 200);
+            await page.waitForTimeout(1200);
             const settled = await at();
+            const frames = await page.evaluate(() => (window as unknown as { __wheelFrames: number[] }).__wheelFrames);
             expect(settled - start, 'ホイール 1 回で進む').toBeGreaterThan(100);
+            const nextFrame = required(frames[0], 'ホイールの次のフレームの位置');
             if (pref === 'reduce') expect(Math.abs(settled - nextFrame), '次のフレームで着いている').toBeLessThanOrEqual(1);
-            else expect(settled - nextFrame, '次のフレームではまだ途中').toBeGreaterThan(1);
+            // 滑らかに動く＝出発点と着地点の間の位置を、少なくとも 1 フレーム通る
+            else expect(frames.some((v) => v > start + 1 && v < settled - 1), `途中の位置を通る（フレームごとの位置 ${frames.join(', ')}）`).toBe(true);
         });
     });
 }

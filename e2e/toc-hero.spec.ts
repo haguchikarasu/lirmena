@@ -67,11 +67,13 @@ async function mockStoryJson(page: Page, story: unknown): Promise<void> {
     });
 }
 
-// 巻の素材（*/theme/*）を実体から切り離す。delayFor に当たる URL だけ遅らせる（遅い回線の模擬）
-async function mockThemeFiles(page: Page, delayFor?: { match: string; ms: number }): Promise<void> {
+// 巻の素材（*/theme/*）を実体から切り離す。delayFor に当たる URL だけ遅らせる（遅い回線の模擬）。
+// ms＝決まった時間だけ遅らせる。until＝検査がその Promise を解くまで返さない（「届く前」を検査の速さに関係なく作れる）
+async function mockThemeFiles(page: Page, delayFor?: { match: string; ms?: number; until?: Promise<void> }): Promise<void> {
     await page.route('**/theme/*', async (route: Route) => {
         if (delayFor && route.request().url().includes(delayFor.match)) {
-            await new Promise((r) => setTimeout(r, delayFor.ms));
+            if (delayFor.until) await delayFor.until;
+            else await new Promise((r) => setTimeout(r, delayFor.ms ?? 0));
         }
         await route.fulfill({ status: 200, contentType: 'image/png', body: PNG_1X1 });
     });
@@ -724,33 +726,44 @@ test.describe('目次のヒーロー：表紙ギャラリー', () => {
     test('遅い回線：隣の絵が届く前に送っても、枠の地に今の絵をぼかして敷く（黒い板を見せない。R17）', async ({ page }) => {
         await seed(page, { read: JSON.stringify(READ_STAGE2) });
         await mockStoryJson(page, FIXTURE_STORY);
-        await mockThemeFiles(page, { match: '/vol01/theme/hero-wide', ms: 6000 });
-        // 既定の goto は load まで待つ。隣の絵の先読みが load より前に始まると、届くまで待ってしまう（届いた後は地が消える）
-        await page.goto('/lirmena/', { waitUntil: 'domcontentloaded' });
-        await expect(img(page)).toHaveAttribute('src', /vol02\/theme\/hero-wide\.avif$/);
-        await expect(dots(page)).toHaveCount(2);
+        // 隣（第1巻）の絵は、検査が「届けてよい」と合図するまで返さない。
+        // 以前は 6 秒遅らせていたが、CI の遅い runner（macOS）では送るまでの準備に 6 秒以上かかり、送った時点で絵が届いていて
+        // 地を敷く場面が作れなかった（2026-12-03 の 7 回目の CI）
+        let deliver = (): void => undefined;
+        const gate = new Promise<void>((resolve) => { deliver = resolve; });
+        await mockThemeFiles(page, { match: '/vol01/theme/hero-wide', until: gate });
+        try {
+            // 既定の goto は load まで待つ。隣の絵の先読みが load より前に始まると、届くまで（合図まで）待ってしまう
+            await page.goto('/lirmena/', { waitUntil: 'domcontentloaded' });
+            await expect(img(page)).toHaveAttribute('src', /vol02\/theme\/hero-wide\.avif$/);
+            await expect(dots(page)).toHaveCount(2);
 
-        await page.locator('#idx-hero-older').click();
-        // 過去の巻の枠の地（::before）に、今の巻（第2巻）の絵が敷かれている
-        await expect.poll(() => slideImg(page, 1).evaluate((im) => {
-            const parent = im.parentElement;
-            if (!parent) throw new Error('絵の親要素が無い');
-            return getComputedStyle(parent, '::before').backgroundImage;
-        }))
-            .toMatch(/vol02\/theme\/hero-wide\.avif/);
-        // 先頭の枠には敷かない
-        expect(await img(page).evaluate((im) => {
-            const parent = im.parentElement;
-            if (!parent) throw new Error('絵の親要素が無い');
-            return getComputedStyle(parent, '::before').content;
-        })).toBe('none');
-        await expect(status(page)).toHaveText('第1巻の表紙（2 / 2）');
-        // 届いたら地は消える
-        await expect.poll(() => slideImg(page, 1).evaluate((im) => {
-            const parent = im.parentElement;
-            if (!parent) throw new Error('絵の親要素が無い');
-            return getComputedStyle(parent, '::before').content;
-        }), { timeout: 10000 }).toBe('none');
+            await page.locator('#idx-hero-older').click();
+            // 過去の巻の枠の地（::before）に、今の巻（第2巻）の絵が敷かれている
+            await expect.poll(() => slideImg(page, 1).evaluate((im) => {
+                const parent = im.parentElement;
+                if (!parent) throw new Error('絵の親要素が無い');
+                return getComputedStyle(parent, '::before').backgroundImage;
+            }))
+                .toMatch(/vol02\/theme\/hero-wide\.avif/);
+            // 先頭の枠には敷かない
+            expect(await img(page).evaluate((im) => {
+                const parent = im.parentElement;
+                if (!parent) throw new Error('絵の親要素が無い');
+                return getComputedStyle(parent, '::before').content;
+            })).toBe('none');
+            await expect(status(page)).toHaveText('第1巻の表紙（2 / 2）');
+            // 届いたら地は消える
+            deliver();
+            await expect.poll(() => slideImg(page, 1).evaluate((im) => {
+                const parent = im.parentElement;
+                if (!parent) throw new Error('絵の親要素が無い');
+                return getComputedStyle(parent, '::before').content;
+            })).toBe('none');
+        } finally {
+            // 途中で落ちても、ページを閉じる前に返しておく（返さないまま閉じると、模擬の応答が閉じたページに返って騒ぐ）
+            deliver();
+        }
     });
 
     test('キーボード：ドットや送りボタンで移っても、フォーカスはヒーローの中に留まり ← → で続けて移れる', async ({ page }) => {
