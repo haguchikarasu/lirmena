@@ -2,7 +2,7 @@
   {
     "volume": 1,
     "epRange": [1, 4],
-    "afterword": { "published": false },
+    "afterword": { "published": true },
     "episodes": [
       {
         "id": 1,
@@ -59,7 +59,7 @@
           { "id": 5, "published": true },
           { "id": 6, "published": true },
           { "id": 7, "published": true },
-          { "id": 8, "published": false }
+          { "id": 8, "published": true }
         ]
       }
     ]
