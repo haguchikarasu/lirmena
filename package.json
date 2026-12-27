@@ -17,7 +17,7 @@
     "check": "npm run depcruise && npm test && npm run lint && npm run typecheck",
     "test:e2e": "playwright install chromium && playwright test",
     "build:verify": "tsc && vite build --outDir dist-verify",
-    "preview:verify": "vite preview --outDir dist-verify --port 4186 --strictPort --host 127.0.0.1",
+    "preview:verify": "vite preview --outDir dist-verify --port 4186 --strictPort --host 127.0.0.1 --bypass-lock",
     "test:e2e:verify": "npm run build:verify && playwright test -c playwright.verify.config.ts"
   },
   "devDependencies": {
@@ -31,7 +31,7 @@
     "jsdom": "^31.3.0",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.76.0",
-    "vite": "^6.4.6",
+    "vite": "^8.4.4",
     "vitest": "^5.1.2"
   }
 }

@@ -21,7 +21,6 @@
   font-size: 1.1rem;
   cursor: pointer;
   backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -62,7 +61,6 @@
   max-height: calc(100dvh - 6.1rem);
   overflow: hidden auto;
   backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
 }
 
 /* menu.ts が動的生成するメニューアイテムボタン */

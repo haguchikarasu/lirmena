@@ -21,7 +21,6 @@
   z-index: 4;
   background: rgba(8, 8, 8, 0.92);
   backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
   border-bottom: 1px solid #141414;
 }
 #gl-sticky-inner {

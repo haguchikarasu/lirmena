@@ -48,7 +48,6 @@ body[data-world="glossary"]::before { background-image: url("/img/tile-glossary.
   padding: 0 max(12px, calc(50% - 590px));
   background: rgba(8, 8, 8, 0.78);
   backdrop-filter: blur(10px);
-  -webkit-backdrop-filter: blur(10px);
   border-bottom: 1px solid var(--sheet-line);
   font-family: sans-serif;
 }

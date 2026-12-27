@@ -20,6 +20,7 @@
  *   - 設定の断片：「読書点の位置」のスライダーの行が「文字の太さ」の下・消去ボタンの上にあり、左端が「読み始め側」
  *   - 版種別スイッチ（目次・タイトルページ）は <legend> で始まる <fieldset> で、中は <label> で包んだチェックボックス
  *   - CSS：user-select の宣言の直前に、同じ値の -webkit-user-select がある（Safari は接頭辞つきしか読まない）
+ *   - CSS：-webkit-backdrop-filter を手で書かない（接頭辞は build が付ける。両方書くと、build の圧縮が接頭辞なしのほうを消す）
  *   - CSS：用語集（_glossary.css）の :focus-visible の規則で輪郭線を消さない。タイトルページのボタンのホバーは
  *     無効なボタンに当たらない（:hover:not(:disabled)）
  *   - 開始タグと終了タグが入れ子の順に対応している（閉じ忘れ・閉じ違い・余分な閉じタグ）。空要素（img・input など）以外の
@@ -397,6 +398,12 @@ describe('CSS の書き方の契約（src/styles）', () => {
 
     it.each(cssFiles())('%s の user-select には同じ値の -webkit-user-select が並んでいる', (file) => {
         expect(unprefixedUserSelect(read(file))).toEqual([]);
+    });
+
+    // vite 8 の CSS の圧縮（Lightning CSS）は、同じ規則に両方あると -webkit- つきだけを残す＝Chrome と Firefox でぼかしが消える
+    // （2026-12-27 に見た目の比較で見つけた）。backdrop-filter だけを書けば、build が両方を出す
+    it.each(cssFiles())('%s に -webkit-backdrop-filter を手で書いていない', (file) => {
+        expect(read(file).replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/-webkit-backdrop-filter/);
     });
 });
 

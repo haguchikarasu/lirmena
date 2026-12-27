@@ -192,7 +192,7 @@ function pages(root: string): Plugin {
       // 静的なページ（目次・資料ページ 3 枚）はここに直書きする。この input は丸ごと上書きなので、足し忘れたページはビルドされない
       // （dev は root の HTML をそのまま配信するので気づけない＝preview / 本番だけ 404 になる）
       const staticPages = ['index.html', 'characters.html', 'map.html', 'glossary.html'].map(p => resolve(root, p))
-      return { build: { rollupOptions: { input: [...staticPages, ...pagePaths] } } }
+      return { build: { rolldownOptions: { input: [...staticPages, ...pagePaths] } } }
     },
     // dev：story.json / characters.json / テンプレ・差し込みの断片の変更を監視し、再生成して full-reload する（検査が落ちてもサーバは落とさない）。
     // characters.json は生成には使わないが、story-integrity (o) の入力なので直したら検査を走らせ直す。
@@ -340,7 +340,7 @@ export default defineConfig({
   // 突き合わせてキャッシュキーを組む（vitejs/vite#16324）。Windows で cwd と __dirname のドライブ文字
   // casing が食い違う（`c:` vs `C:`）と templates の <style> ブロックの proxy キーがミスマッチし、
   // build が「No matching HTML proxy module found」で落ちる。root を __dirname に明示して、
-  // pages() が rollupOptions.input に流し込むパスと config.root の casing を構造的に一致させる。
+  // pages() が rolldownOptions.input に流し込むパスと config.root の casing を構造的に一致させる。
   root: __dirname,
   // bgStub は制作用のスタブ背景（@@BG:stub=ラベル@@）を dev サーバでだけ返す。本体（src/）はこれを知らない
   // ＝結線はここだけ。仕様は src/bg-stub.ts 冒頭。
@@ -355,6 +355,6 @@ export default defineConfig({
   // preview サーバ（`vite preview`）も dev と同様に LAN 公開する。
   // preview の既定ポートは 4173。lirmena/ は 4174、lirmena-draft/ は 4173 と分けて併走可能にする。
   preview: { host: true, port: 4174, strictPort: true, allowedHosts: ['.local', '.devtunnels.ms'] },
-  // build.rollupOptions.input は pages() プラグインが config() で注入する（index.html ＋ 生成 contents/*.html）。
+  // build.rolldownOptions.input は pages() プラグインが config() で注入する（index.html ＋ 生成 contents/*.html）。
   // output はハッシュ名（Vite 既定）に戻すため固定名指定を置かない。
 })

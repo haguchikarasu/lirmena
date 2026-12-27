@@ -140,7 +140,6 @@ html.is-selecting #main-container {
   color: #f4f0e6;
   cursor: pointer;
   backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
   /* opacity は開幕（html.at-opening で 0）→本文のフェードイン用。アフォーダンスのフェードに合わせる */
   transition: background 0.2s, color 0.2s, opacity 0.45s ease;
   /* <a> の default（下線・青色）を打ち消す。button と共通の見た目に統一 */

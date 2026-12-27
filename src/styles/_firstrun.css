@@ -26,7 +26,6 @@
 #firstrun-popup::backdrop {
   background: rgba(0, 0, 0, 0.62);
   backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
 }
 
 .firstrun-title {
