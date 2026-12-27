@@ -58,7 +58,7 @@ describe('開幕アフォーダンスの静的な約束（templates/reader.html�
             const captions = [...affordance().querySelectorAll<HTMLElement>(`#${id} .opening-caption`)];
             // 文字なしへ移った後（.opening-caption を消した後）も、この検査は通る
             for (const c of captions) {
-                expect(c.textContent?.trim()).toBe(name);
+                expect(c.textContent.trim()).toBe(name);
                 expect(c.getAttribute('aria-hidden')).toBe('true');
             }
         });

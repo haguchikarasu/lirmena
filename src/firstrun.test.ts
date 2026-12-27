@@ -126,7 +126,7 @@ describe('閉じ口ごとの後始末と onDone の契約', () => {
         let done = 0;
         init({ onDone: () => { done++; } });
 
-        choices().find((b) => b.textContent?.includes('書籍風'))?.click();
+        choices().find((b) => b.textContent.includes('書籍風'))?.click();
 
         expect(settings.getActivePreset()).toBe('book');
         expect(localStorage.getItem('lirmena.writingMode')).toBe('vertical');

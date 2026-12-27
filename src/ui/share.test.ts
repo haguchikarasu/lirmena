@@ -198,7 +198,7 @@ describe('リンクをコピーの知らせ', () => {
             share.open();
             btn('copy').click();
             await settle();
-            said.push(toast().textContent ?? '');
+            said.push(toast().textContent);
         }
         expect(said).toEqual(['リンクをコピーしました', 'リンクをコピーしました\u00A0', 'リンクをコピーしました']);
     });

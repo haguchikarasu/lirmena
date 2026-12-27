@@ -402,7 +402,8 @@ export function renderGlossary(ui: GlossaryUi, g: Glossary): void {
         empty.hidden = shown > 0;
         kanaBtns.forEach((b, i) => {
             const gr = groups.find(x => x.dataset.kana === KANA_ROWS[i]);
-            b.disabled = !gr || gr.hidden;
+            // 行が無いか、隠れていれば押せなくする（hidden の型は boolean と 'until-found' なので、false かどうかで見る）
+            b.disabled = gr?.hidden !== false;
         });
         if (ui.count) ui.count.textContent = q ? `${shown} 件` : `全 ${entries.length} 語`;
     };

@@ -256,14 +256,12 @@ function _registerEvents(): void {
     // 閉じる直前：フォーカスが中にあればボタンへ戻す（Escape・項目の実行）。外へ出て閉じるとき（Tab・外側のクリック）は
     // フォーカスはもう外にあるので動かさない。ブラウザも戻すが、戻り先は「開いたときにフォーカスがあった所」＝
     // クリックでボタンにフォーカスが入らないブラウザでは body になる。
-    _panel.addEventListener('beforetoggle', (ev) => {
-        const e = ev as ToggleEvent;
+    _panel.addEventListener('beforetoggle', (e) => {
         if (e.newState === 'closed' && _panel.contains(document.activeElement)) _toggle.focus();
     });
 
     // 開閉のあと：aria-expanded を合わせ、キーボードで開いたなら先頭へ（command の時点ではまだ開いていない）
-    _panel.addEventListener('toggle', (ev) => {
-        const e = ev as ToggleEvent;
+    _panel.addEventListener('toggle', (e) => {
         const open = e.newState === 'open';
         _toggle.setAttribute('aria-expanded', String(open));
         // この通知は開いた少しあとに届く。その間に ↓ などで中へ入っていたら、先頭へ引き戻さない

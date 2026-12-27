@@ -282,7 +282,7 @@ async function recordStatus(page: Page): Promise<void> {
         (window as unknown as { __statusLog: string[] }).__statusLog = log;
         document.addEventListener('DOMContentLoaded', () => {
             const el = document.getElementById('idx-hero-status');
-            if (el) new MutationObserver(() => { log.push(el.textContent ?? ''); }).observe(el, { childList: true, characterData: true, subtree: true });
+            if (el) new MutationObserver(() => { log.push(el.textContent); }).observe(el, { childList: true, characterData: true, subtree: true });
         });
     });
 }

@@ -269,9 +269,8 @@ function initNewsPlacement(): void {
         const before = mql.matches ? nav : side.firstElementChild;
         // 既に正しい位置（親が同じで、基準の直前にいる）なら動かさない
         if (news.parentElement === parent && (before === news || news.nextElementSibling === before)) return;
-        // moveBefore は TS 4.x/5.7 の lib.dom に無いので、最小の型注釈で呼ぶ
-        const mover = parent as Element & { moveBefore?: (node: Node, child: Node | null) => void };
-        if ('moveBefore' in Element.prototype && mover.moveBefore) { mover.moveBefore(news, before); return; }
+        // moveBefore は型の上ではどのブラウザにもあるが、実際には無いブラウザがあるので、在るかを見てから呼ぶ
+        if ('moveBefore' in Element.prototype) { parent.moveBefore(news, before); return; }
         // insertBefore は要素をいったん文書から外すので、フォーカスが外れる。持っていたら戻す
         // （preventScroll：幅の切り替わりでページを勝手に動かさない）
         const hadFocus = document.activeElement === news;

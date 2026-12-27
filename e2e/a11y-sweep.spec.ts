@@ -154,7 +154,7 @@ async function sweepTargets(page: Page, viewportOnly: boolean): Promise<TargetRe
         const desc = (el: Element): string => {
             const id = el.id ? `#${el.id}` : '';
             const cls = (el.getAttribute('class') ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((c) => `.${c}`).join('');
-            const txt = (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 12);
+            const txt = el.textContent.trim().replace(/\s+/g, ' ').slice(0, 12);
             const label = el.getAttribute('aria-label') ?? '';
             return `${el.tagName.toLowerCase()}${id}${cls}${txt ? `「${txt}」` : label ? `[${label}]` : ''}`;
         };
@@ -205,7 +205,7 @@ async function sweepTargets(page: Page, viewportOnly: boolean): Promise<TargetRe
             if (el.tagName === 'A' && getComputedStyle(el).display === 'inline') {
                 let block: Element | null = el.parentElement;
                 while (block && getComputedStyle(block).display.startsWith('inline')) block = block.parentElement;
-                const rest = (block?.textContent ?? '').replace(el.textContent ?? '', '').trim();
+                const rest = (block?.textContent ?? '').replace(el.textContent, '').trim();
                 if (rest.length > 0) { res.inline.push(desc(el)); continue; }
             }
             const [cx, cy] = center(el);
@@ -283,7 +283,7 @@ async function collectTexts(page: Page, viewportOnly: boolean): Promise<TextProb
             const id = el.id ? `#${el.id}` : '';
             const cls = (el.getAttribute('class') ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 2).map((c) => `.${c}`).join('');
             const up = el.parentElement && !el.id ? `${el.parentElement.id ? `#${el.parentElement.id}` : el.parentElement.tagName.toLowerCase()} > ` : '';
-            const txt = (el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 12);
+            const txt = el.textContent.trim().replace(/\s+/g, ' ').slice(0, 12);
             return `${up}${el.tagName.toLowerCase()}${id}${cls}「${txt}」`;
         };
         const overlap = (a: DOMRect, b: DOMRect): boolean => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;

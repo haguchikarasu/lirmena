@@ -259,7 +259,7 @@ test.describe('構造とフォーカスの見た目', () => {
     test('M9 項目は <button> 8 個、区切りは <hr> 2 本（チュートリアルの後・用語の後）。role="menu"・"menuitem" は付かない', async ({ page }) => {
         await openReader(page);
         const info = await panel(page).evaluate((el) => ({
-            kids: [...el.children].map((c) => c.tagName + ':' + (c.tagName === 'BUTTON' ? (c.textContent ?? '').trim() : '')),
+            kids: [...el.children].map((c) => c.tagName + ':' + (c.tagName === 'BUTTON' ? c.textContent.trim() : '')),
             hasMenuRole: el.hasAttribute('role') || el.querySelector('[role="menu"], [role="menuitem"]') !== null,
         }));
         expect(info.hasMenuRole, 'role は付かない').toBe(false);

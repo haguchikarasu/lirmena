@@ -26,7 +26,7 @@ const fontPx = (page: Page, sel: string): Promise<number> =>
 /** 字が箱から出ていない（横・縦とも。1px は端数） */
 const fits = (page: Page, sel: string): Promise<{ text: string; w: number; h: number }[]> =>
     page.locator(sel).evaluateAll((els) => els.filter((el) => (el as HTMLElement).offsetParent !== null).map((el) => ({
-        text: (el.textContent ?? '').trim(),
+        text: el.textContent.trim(),
         w: el.scrollWidth - el.clientWidth,
         h: el.scrollHeight - el.clientHeight,
     })).filter((r) => r.w > 1 || r.h > 1));
@@ -39,7 +39,7 @@ const textSpill = (page: Page, sel: string): Promise<{ text: string; by: number 
         const range = document.createRange();
         range.selectNodeContents([...el.childNodes].find((n) => n.nodeType === 3 && (n.textContent ?? '').trim() !== '') ?? el);
         const t = range.getBoundingClientRect();
-        return { text: (el.textContent ?? '').trim(), by: Math.round(Math.max(box.left - t.left, t.right - box.right)) };
+        return { text: el.textContent.trim(), by: Math.round(Math.max(box.left - t.left, t.right - box.right)) };
     }).filter((r) => r.by > 1));
 
 test('本文と UI の文字は、根の文字サイズについて行く', async ({ page }) => {
@@ -91,7 +91,7 @@ for (const vp of [SP, { width: 1280, height: 800 }]) {
             const range = document.createRange();
             range.selectNodeContents([...el.childNodes].find((n) => n.nodeType === 3 && (n.textContent ?? '').trim() !== '') ?? el);
             return range.getBoundingClientRect().height > parseFloat(getComputedStyle(el).fontSize) * 2;
-        }).map((el) => (el.textContent ?? '').trim()));
+        }).map((el) => el.textContent.trim()));
         expect(wrapped).toEqual([]);
         // ラジオの行（fieldset）だけを見る（.settings-row__opts を持つのはラジオの行。スライダーの行は持たない）
         const rows = await page.locator('#settings-popup fieldset.settings-row').evaluateAll((els) => els.map((row) => {
@@ -141,7 +141,7 @@ test('2 倍・スマホ幅の人物：顔の下の名前が隣の名前に重な
         const range = document.createRange();
         range.selectNodeContents(el);
         const t = range.getBoundingClientRect();
-        return { text: el.textContent ?? '', l: Math.min(r.left, t.left), r: Math.max(r.right, t.right) };
+        return { text: el.textContent, l: Math.min(r.left, t.left), r: Math.max(r.right, t.right) };
     }));
     expect(names.length).toBeGreaterThan(2);
     const overlaps = names.slice(1).map((n, i) => {

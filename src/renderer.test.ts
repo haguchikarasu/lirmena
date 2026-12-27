@@ -37,7 +37,7 @@ function firstSceneOf(text: string): HTMLParagraphElement[] {
 function indentMapOf(text: string): [string, boolean][] {
   const scenes = parasOf(text);
   expect(scenes).toHaveLength(1);
-  return required(scenes[0], "先頭のシーン").map((p) => [p.textContent ?? "", p.classList.contains("indent")]);
+  return required(scenes[0], "先頭のシーン").map((p) => [p.textContent, p.classList.contains("indent")]);
 }
 
 // 単一シーン・単一段落の本文から、その <p> を取り出す
@@ -54,7 +54,7 @@ function onlyParaOf(text: string): HTMLParagraphElement {
 function visibleText(el: Element, mode: "horizontal" | "vertical"): string {
   const c = el.cloneNode(true) as Element;
   c.querySelectorAll(mode === "vertical" ? ".dq-h, rt" : ".dq-v, rt").forEach((n) => { n.remove(); });
-  return c.textContent ?? "";
+  return c.textContent;
 }
 
 describe("renderer 字下げ判定（shouldIndent）", () => {
@@ -98,7 +98,7 @@ describe("renderer <p> への .indent 付与", () => {
 
   it("“ や 〝 で始まる段落にも付かない（書字方向に依らず原稿の字で判定する）", () => {
     const paras = firstSceneOf("答えた。\n“雇い主”と呼んだ。\n〝雇い主〟と呼んだ。");
-    expect(paras.map((p) => [(p.textContent ?? "").charAt(0), p.className])).toEqual([
+    expect(paras.map((p) => [p.textContent.charAt(0), p.className])).toEqual([
       ["答", "indent"],
       ["“", ""], // textContent の先頭は dq-h（原稿の字）。dq-v の 〝 は 2 文字目
       ["〝", ""],

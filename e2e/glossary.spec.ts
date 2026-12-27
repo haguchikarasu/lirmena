@@ -260,7 +260,7 @@ test.describe('用語集ページ：フォーカスした相互参照が検索�
             for (const el of document.querySelectorAll<HTMLElement>('#wp-top a, #gl-sticky input, #gl-sticky button:not([disabled])')) {
                 el.focus();
                 await frame();
-                if (Math.abs(se.scrollTop - 3000) > 0.5) out.push([el.id, el.textContent ?? '', el.tagName].find((s) => s !== '') ?? el.tagName);
+                if (Math.abs(se.scrollTop - 3000) > 0.5) out.push([el.id, el.textContent, el.tagName].find((s) => s !== '') ?? el.tagName);
                 se.scrollTop = 3000;
                 await frame();
             }

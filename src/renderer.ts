@@ -137,7 +137,7 @@ export function buildNodes(nodes: TextNode[]): Node[] {
     // ループ末尾の push もここを通すこと（通さないと各シーンの最終段落が判定を素通りする。
     // parser がタグ直前シーンの末尾改行を剥がすため、最終 <p> は空とは限らない）。
     function seal(el: HTMLParagraphElement): HTMLParagraphElement {
-        if (shouldIndent(_firstChar(el.textContent ?? ''))) el.classList.add('indent');
+        if (shouldIndent(_firstChar(el.textContent))) el.classList.add('indent');
         return el;
     }
 

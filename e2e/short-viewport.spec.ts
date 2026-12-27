@@ -164,7 +164,7 @@ function measure({ W, H }: { W: number; H: number }): Report {
     const desc = (el: Element): string => {
         const id = el.id ? `#${el.id}` : '';
         const cls = !id && typeof el.className === 'string' && el.className ? `.${el.className.trim().split(/\s+/).join('.')}` : '';
-        const label = (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().replace(/\s+/g, ' ').slice(0, 20);
+        const label = (el.getAttribute('aria-label') ?? el.textContent).trim().replace(/\s+/g, ' ').slice(0, 20);
         return `${el.tagName.toLowerCase()}${id}${cls}${label ? `「${label}」` : ''}`;
     };
     const fmt = (r: DOMRect): string => `[${Math.round(r.left)},${Math.round(r.top)} ${Math.round(r.width)}×${Math.round(r.height)}]`;

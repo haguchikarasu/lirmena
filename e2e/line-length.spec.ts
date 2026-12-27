@@ -54,7 +54,7 @@ type Measure = { chars: number; band: number; viewport: number; room: number; ad
 const measure = (page: Page): Promise<Measure> => page.evaluate(() => {
     const vertical = document.documentElement.getAttribute('data-writing-mode') === 'vertical';
     const p = [...document.querySelectorAll('#scene-content p')]
-        .find((el) => el.children.length === 0 && (el.textContent ?? '').length > 150);
+        .find((el) => el.children.length === 0 && el.textContent.length > 150);
     if (!p?.firstChild) throw new Error('数えられる段落が無い');
     const tn = p.firstChild;
     const range = document.createRange();

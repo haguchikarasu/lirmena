@@ -80,7 +80,7 @@ describe('faceImage — 顔の画像名', () => {
 });
 
 describe('render — 巻の選択', () => {
-    const _who = (el: HTMLElement): string => required(el.querySelector('.cv-name'), '.cv-name').textContent ?? '';
+    const _who = (el: HTMLElement): string => required(el.querySelector('.cv-name'), '.cv-name').textContent;
     const _vol = (el: HTMLElement, v: number): HTMLButtonElement =>
         required([...el.querySelectorAll<HTMLButtonElement>('.cv-vol')].find(b => b.textContent === `${v}巻`), `${v}巻のボタン`);
     // 1 巻は 甲・乙、2 巻は 丙・乙・丁（乙は両方の巻にいる。並びの位置は違う）
@@ -135,7 +135,7 @@ describe('render — 巻の選択', () => {
 });
 
 describe('render — 見ている巻と人（「ページで開く」で引き継ぐ）', () => {
-    const _who = (el: HTMLElement): string => required(el.querySelector('.cv-name'), '.cv-name').textContent ?? '';
+    const _who = (el: HTMLElement): string => required(el.querySelector('.cv-name'), '.cv-name').textContent;
     const _data = (): CharactersData => [
         { volume: 1, characters: ['甲', '乙'].map(name => ({ name, description: '', image: '' })) },
         { volume: 2, characters: ['丙', '乙', '丁'].map(name => ({ name, description: '', image: '' })) },
