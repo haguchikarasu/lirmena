@@ -29,5 +29,5 @@ export function isFrontier(
     const point = resolveResumePoint(read, autosave, story);
     if (point?.ep === ep && point.sec === sec) return true;
     const next = nextSecAfterMaxRead(read, story);
-    return next !== null && next.ep === ep && next.sec === sec;
+    return next?.ep === ep && next.sec === sec;
 }
