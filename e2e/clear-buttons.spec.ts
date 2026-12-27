@@ -32,6 +32,12 @@ const readStorage = async (page: import('@playwright/test').Page) => {
     }));
 };
 
+// 消えるまで待つ。確認が隠れてから <dialog> の close イベントが届き、消す処理はそのあとに走る（ui/confirm.ts）。
+// 隠れた直後に 1 回だけ読むと、消える前の値を読んで落ちる
+const expectRemoved = async (page: import('@playwright/test').Page, key: string): Promise<void> => {
+    await expect.poll(() => page.evaluate((k) => localStorage.getItem(k), key)).toBeNull();
+};
+
 const openSettings = async (page: import('@playwright/test').Page) => {
     await page.locator('#idx-btn-settings').click();
     await expect(page.locator('#settings-popup')).toBeVisible();
@@ -62,8 +68,7 @@ test.describe('設定シート経由の 3 つの消去 × 確認', () => {
         await expect(page.locator('#confirm-msg')).toHaveText('保存した栞をすべて削除しますか？');
         await answerConfirm(page, '削除する');
 
-        // 1 回読むだけだと、負荷の高いときに消える前の値を読んで落ちた（2026-11-03）＝消えるまで待つ
-        await expect.poll(() => page.evaluate(() => localStorage.getItem('bookmarks'))).toBeNull();
+        await expectRemoved(page, 'bookmarks');
         const s = await readStorage(page);
         expect(await page.evaluate(() => localStorage.getItem('autosave'))).not.toBeNull();
         // 「続きから読む」は栞では消えない
@@ -81,8 +86,8 @@ test.describe('設定シート経由の 3 つの消去 × 確認', () => {
         await page.locator('.settings-action', { hasText: '既読を消す' }).click();
         await answerConfirm(page, '削除する');
 
+        await expectRemoved(page, 'reached');
         const s = await readStorage(page);
-        expect(s.reached).toBeNull();
         expect(s.sceneRead).toBeNull();
         expect(s.read).not.toBeNull();
         expect(s.bookmarks).not.toBeNull();
@@ -98,8 +103,8 @@ test.describe('設定シート経由の 3 つの消去 × 確認', () => {
         await expect(page.locator('#confirm-note')).toHaveText('オートセーブも一緒に削除されます。');
         await answerConfirm(page, '削除する');
 
+        await expectRemoved(page, 'read');
         const s = await readStorage(page);
-        expect(s.read).toBeNull();
         // sceneRead も削除（loadReadSections が完了マーカーから読破を復活させないため）
         expect(s.sceneRead).toBeNull();
         expect(await page.evaluate(() => localStorage.getItem('autosave'))).toBeNull();
@@ -143,7 +148,7 @@ test.describe('設定シート経由の 3 つの消去 × 確認', () => {
         await page.locator('.settings-action', { hasText: '設定を初期値に戻す' }).click();
         await expect(page.locator('#confirm-note')).toHaveText('読書点の位置も初期値に戻ります。');
         await answerConfirm(page, '戻す');
-        expect(await page.evaluate(() => localStorage.getItem('lirmena.writingMode'))).toBeNull();
+        await expectRemoved(page, 'lirmena.writingMode');
     });
 });
 
@@ -162,8 +167,8 @@ test.describe('栞の欄の × × 確認（1 件ずつ消す）', () => {
         await expect(page.locator('#confirm-msg')).toHaveText('栞 1（第1話 #1）を削除しますか？');
         await answerConfirm(page, '削除する');
 
+        await expectRemoved(page, 'bookmarks');
         const s = await readStorage(page);
-        expect(s.bookmarks).toBeNull();
         expect(s.reached).not.toBeNull();
         expect(await page.evaluate(() => localStorage.getItem('autosave'))).not.toBeNull();
         await expect(page.locator('#bookmark-slots .idx-bm-slot--empty')).toHaveCount(3);
