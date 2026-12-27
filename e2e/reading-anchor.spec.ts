@@ -102,6 +102,38 @@ async function announced(page: Page): Promise<string[]> {
     return page.evaluate(() => (window as unknown as { __announced: string[] }).__announced);
 }
 
+// 設定のスライダーで動かしたときに出る「結ぶ線」の出入りを、ページの中で順に記録し始める。
+// 線は最後の変化から 1.2 秒で消える（tutorial.ts の ADJUST_LINE_MS）。検査から見に行くと、遅い runner では往復の間に
+// 消えていることがある（2026-12-27 の CI の macOS で S1 が落ちた）。理由と形は上の recordAnnouncements と同じ。
+// 記録する語：出た＝.is-adjusting が付いた／見えた＝付いているあいだに線の opacity が 1 になった／消えた＝.is-adjusting が外れた
+async function recordAdjustLine(page: Page): Promise<void> {
+    await page.evaluate(() => {
+        const el = document.getElementById('reading-anchor');
+        const line = el?.querySelector('.reading-anchor-line');
+        if (!el || !line) throw new Error('#reading-anchor か、その中の線が無い');
+        const seen: string[] = [];
+        (window as unknown as { __adjustLine: string[] }).__adjustLine = seen;
+        let on = el.classList.contains('is-adjusting');
+        const watchOpacity = (): void => {
+            if (!on) return;
+            if (getComputedStyle(line).opacity === '1') seen.push('見えた');
+            else requestAnimationFrame(watchOpacity);
+        };
+        new MutationObserver(() => {
+            const now = el.classList.contains('is-adjusting');
+            if (now === on) return;
+            on = now;
+            seen.push(now ? '出た' : '消えた');
+            if (now) requestAnimationFrame(watchOpacity);
+        }).observe(el, { attributes: true, attributeFilter: ['class'] });
+    });
+}
+
+// recordAdjustLine のあとの線の出入り
+async function adjustLine(page: Page): Promise<string[]> {
+    return page.evaluate(() => (window as unknown as { __adjustLine: string[] }).__adjustLine);
+}
+
 async function markerAt(page: Page): Promise<number> {
     return page.evaluate(() => {
         const rEl = document.getElementById('reading-anchor');
@@ -235,15 +267,14 @@ test.describe('設定の「読書点の位置」', () => {
         expect(l, '「読み始め側」が左').toBeLessThan(r);
 
         await range(page).focus();
+        await recordAdjustLine(page);
         await page.keyboard.press('ArrowRight');
         await expect(range(page)).toHaveValue('56');
         await expect.poll(() => saved(page), { message: '右へ動かすと保存値が減る' }).toBe('44');
         // 縦書きの保存値が減る＝読み終わり側（左）へ動く
         await expect.poll(() => markerAt(page), { message: '裏のマーカーがその場で左へ動く' }).toBeLessThan(at0);
-        await expect(page.locator('#reading-anchor')).toHaveClass(/\bis-adjusting\b/);
-        await expect(page.locator('#reading-anchor .reading-anchor-line')).toHaveCSS('opacity', '1');
-        // 止めてから 1.2 秒ほどで線は消える
-        await expect(page.locator('#reading-anchor')).not.toHaveClass(/\bis-adjusting\b/, { timeout: 5000 });
+        // 結ぶ線が出て、止めてから 1.2 秒ほどで消える
+        await expect.poll(() => adjustLine(page), { message: '結ぶ線の出入り', timeout: 5000 }).toEqual(['出た', '見えた', '消えた']);
     });
 
     test('S2 本文：読書点をキーで動かしたあとに開くと、スライダーは今の値に揃っている', async ({ page }) => {
