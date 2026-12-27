@@ -607,11 +607,11 @@ a.idx-chip:focus-visible { outline: 2px solid var(--idx-accent); outline-offset:
 .idx-wtile-label { position: relative; z-index: 1; display: flex; align-items: center; gap: 6px; font-size: 0.875rem; letter-spacing: 0.12em; }
 .idx-wtile-label .ic { width: 16px; height: 16px; color: var(--idx-accent); }
 /* 人物：タイル専用の絵 1 枚（白い地に 3 人。1500×500）。上合わせ＝幅の広い端末ほど下が切れるが、顔は上 200px に
-   描いてあるのでどの幅でも見える（ガイド 過去モック/toc-rich-mock/guide/tile-chara-guide.png）。地は絵の白に合わせ、
+   描いてあるのでどの幅でも見える（ガイド tool/toc-tile/guide/tile-chara-guide.png）。地は絵の白に合わせ、
    少し沈めて暗い画面になじませる。以前は全身の絵 3〜4 人を並べて縮めていた（縮めすぎてジャギーが出ていた） */
 #idx-world-chara { grid-column: 1 / 3; background: #fafafa; }
 #idx-world-chara-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; filter: brightness(0.82); }
-/* 地図・用語：タイル専用の絵（1200×360）を中央合わせで（ガイド 過去モック/toc-rich-mock/guide/tile-glossary-guide.png）。
+/* 地図・用語：タイル専用の絵（1200×360）を中央合わせで（ガイド tool/toc-tile/guide/tile-glossary-guide.png）。
    少し沈めて文字を読みやすくする（地図の街並みは明るいので強めに） */
 #idx-world-map > img, #idx-world-glossary > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 50%; }
 #idx-world-map > img { filter: brightness(0.7); }
