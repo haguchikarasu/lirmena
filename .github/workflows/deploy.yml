@@ -116,7 +116,7 @@ jobs:
           persist-credentials: false  # 以降のステップに GitHub のトークンを残さない（push しないので不要）
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
-          node-version: 22
+          node-version: '^22.22.2'  # jsdom 31 が Node 22 では 22.22.2 以上を求める
           cache: npm
       - run: npm ci
       # ① の機械検査（package.json の check：depcruise・Vitest・ESLint（警告 0）・tsc（本体とテストのコード））。どれが落ちても公開を止める
