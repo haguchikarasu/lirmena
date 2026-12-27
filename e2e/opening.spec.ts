@@ -98,9 +98,15 @@ async function readOnTarget(page: Page): Promise<number> {
     return target;
 }
 
+// 動き出して着地点に届くのを待ち、スクロールが止まってから位置を確かめる。止まる前に 1 回だけ読むと、途中の値に当たって揺れる
+// （2026-12-28。Windows の WebKit で、trace を切ると出た）：
+//   - Enter で押すと、本文へフォーカスを移した次のフレームだけ本文の中央へ飛び、その次のフレームで元の動きに戻る（E14）
+//   - 着地点の 4px 手前で先へ進むと、残りの動きが、続けて書いた「先頭へ戻す」を上書きする（E9）
 async function expectLandedAt(page: Page, target: number): Promise<void> {
     await expect.poll(async () => (await position(page)).progress, { message: '「読み進める」の着地点' }).toBeGreaterThanOrEqual(target - 4);
-    expect((await position(page)).progress).toBeLessThanOrEqual(target + 4);
+    const landed = await settle(page);
+    expect(landed, '「読み進める」の着地点（止まったあと）').toBeGreaterThanOrEqual(target - 4);
+    expect(landed, '「読み進める」の着地点（止まったあと）').toBeLessThanOrEqual(target + 4);
 }
 
 // 揺れのアニメーションを止めて時刻 ms に置き、アイコンの中心の画面上の位置を返す（時間の経過に頼らず決まる）
@@ -218,8 +224,7 @@ for (const mode of MODES) {
             await expectLandedAt(page, target);
             await expect(page.locator('#scene-content'), '見えないボタンにフォーカスを残さず、本文へ移す').toBeFocused();
             await expect(page.locator('#scene-content'), '本文には枠を出さない').toHaveCSS('outline-style', 'none');
-            // Tab の前の位置は、着地のスクロールが止まってから測る。expectLandedAt は着地点まで 4px 以内に来た時点で通るので、
-            // その直後はスクロールの最後の数 px がまだ残っている。以前はそこで測り、残りの分（CI の Linux の Firefox で 3px）を
+            // Tab の前の位置は、着地のスクロールが止まってから測る。以前は着地点まで 4px 以内に来た時点で測り、残りの分（CI の Linux の Firefox で 3px）を
             // 「Tab で動いた」と数えて落ちた（2026-12-03 の 8 回目の CI。手元で測ると、Tab の前後の差は 16 回とも 0）
             const before = await settle(page);
             await page.keyboard.press('Tab');
